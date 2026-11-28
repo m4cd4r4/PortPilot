@@ -39329,6 +39329,18 @@ function cmdNamesPath(commandLine, dir) {
   }
   return false;
 }
+function cmdNamesFolder(commandLine, folder) {
+  const cmd = (commandLine || "").toLowerCase();
+  const name = (folder || "").toLowerCase();
+  if (!cmd || !name) return false;
+  for (let at = cmd.indexOf(name); at !== -1; at = cmd.indexOf(name, at + 1)) {
+    const before = at === 0 ? void 0 : cmd[at - 1];
+    const after = cmd[at + name.length];
+    const sepBefore = before === void 0 || before === "\\" || before === "/" || PATH_BEFORE.has(before);
+    if (sepBefore && (after === void 0 || PATH_AFTER.has(after))) return true;
+  }
+  return false;
+}
 function matchRunning(apps, ports) {
   const matched = /* @__PURE__ */ new Set();
   const result = /* @__PURE__ */ new Map();
@@ -39353,11 +39365,10 @@ function matchRunning(apps, ports) {
   for (const app of apps) {
     if (result.has(app.id) || !app.cwd) continue;
     const folder = app.cwd.toLowerCase().split(/[\\/]/).filter(Boolean).pop() || "";
-    const keywords = [folder, ...app.name.toLowerCase().split(/[^a-z0-9]+/)].filter((k) => k.length > 3);
+    if (folder.length <= 3) continue;
     for (const p of ports) {
       if (matched.has(p.port) || !neverSelf(p)) continue;
-      const cl = p.commandLine.toLowerCase();
-      if (cl && keywords.some((k) => cl.includes(k))) {
+      if (cmdNamesFolder(p.commandLine, folder)) {
         result.set(app.id, p);
         matched.add(p.port);
         break;
@@ -39406,9 +39417,7 @@ function detachedCommand(platform, command, logPath) {
   return `nohup sh -c ${q(command)} > ${logPath ? q(logPath) : "/dev/null"} 2>&1 &`;
 }
 function expectedPort(app) {
-  const m = /(?:^|\s)(?:--port|-p)(?:=|\s+)(\d{2,5})(?=\s|$)/.exec(String(app.command || ""));
-  const n = m ? Number(m[1]) : 0;
-  return n >= 1 && n <= 65535 ? n : app.preferredPort || null;
+  return status.expectedPort(app);
 }
 var lateWatches = /* @__PURE__ */ new Map();
 function cancelLateWatch(appId) {
@@ -39488,11 +39497,12 @@ function stampStart(configPath, app, sessionId, client, pidOf = listenerPidOf) {
     return false;
   }
   let pid = null;
+  const port = expectedPort(app);
   try {
-    pid = pidOf(app.preferredPort) || null;
+    pid = pidOf(port) || null;
   } catch {
   }
-  return configFile.recordStart(configPath, app.id, startedBy, { port: app.preferredPort, pid });
+  return configFile.recordStart(configPath, app.id, startedBy, { port, pid });
 }
 async function startAndRecord(configPath, app, { sessionId, client, ...opts } = {}) {
   const up = alreadyRunning(app);
@@ -39509,9 +39519,10 @@ function listenerPidOf(port) {
 }
 function stopApp(app) {
   const activePorts = scanPorts();
-  const portInfo = activePorts.find((p) => p.port === app.preferredPort);
+  const port = expectedPort(app);
+  const portInfo = activePorts.find((p) => p.port === port);
   if (portInfo?.pid) {
-    const own2 = refuseKill(app.preferredPort, portInfo);
+    const own2 = refuseKill(port, portInfo);
     if (own2) return { success: false, error: `${own2.error}; it is not ${app.name}` };
     try {
       if (os.platform() === "win32") {
@@ -39524,7 +39535,7 @@ function stopApp(app) {
       return { success: false, error: error62.message };
     }
   }
-  if (app.preferredPort) return killPort(app.preferredPort);
+  if (port) return killPort(port);
   return { success: false, error: "Could not find running process" };
 }
 var FIND_RUN_DEFAULT = 5;
@@ -39922,6 +39933,7 @@ function createServer2() {
     { port: external_exports.number().describe("Port number") },
     async ({ port }) => {
       const result = killPort(port);
+      if (result.success) configFile.recordPortKilled(getConfigPath(), port);
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }], isError: !result.success };
     }
   );
@@ -40187,7 +40199,23 @@ async function main() {
   }
 }
 var isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-if (isMain) main().catch(console.error);
+if (isMain) {
+  main().catch(console.error);
+  pruneStaleSoon();
+}
+function pruneStaleSoon(delayMs = 5e3) {
+  const t = setTimeout(() => {
+    try {
+      const ports = scanPorts();
+      if (!Array.isArray(ports) || !ports.length) return;
+      const up = new Set(ports.map((p) => Number(p.port)));
+      const bootAt = Date.now() - os.uptime() * 1e3;
+      configFile.pruneStale(getConfigPath(), { listening: (port) => up.has(Number(port)), bootAt });
+    } catch {
+    }
+  }, delayMs);
+  if (typeof t.unref === "function") t.unref();
+}
 export {
   alreadyRunning,
   appAtCwd,

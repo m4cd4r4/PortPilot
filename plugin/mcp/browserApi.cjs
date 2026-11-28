@@ -336,6 +336,70 @@ var require_configFile = __commonJS({
       }
       return removed;
     }
+    function pruneStale(configPath, { listening, now = Date.now(), bootAt = null } = {}) {
+      if (typeof listening !== "function") return [];
+      let st = null;
+      for (const p of ["./status", "./status.cjs"]) {
+        try {
+          st = require(p);
+          break;
+        } catch (err) {
+          if (err.code !== "MODULE_NOT_FOUND") throw err;
+        }
+      }
+      if (!st) return [];
+      const { STALE_START_MS, CRASH_SHOWN_MS } = st;
+      const gone = [];
+      const dropped = [];
+      try {
+        updateJson(runtimePathFor(configPath), (runtime) => {
+          for (const [id, e] of Object.entries(runtime.apps || {})) {
+            if (!e || typeof e !== "object") continue;
+            if (e.crashed) {
+              const at2 = Number(e.crashed.at);
+              if (!Number.isFinite(at2) || now - at2 >= CRASH_SHOWN_MS) {
+                delete runtime.apps[id];
+                dropped.push(id);
+              }
+              continue;
+            }
+            if (!e.startedBy) continue;
+            const port = Number(e.port);
+            const hasPort = Number.isInteger(port) && port > 0;
+            const at = Date.parse(e.startedBy.at);
+            const beforeBoot = Number.isFinite(at) && Number.isFinite(bootAt) && at < bootAt;
+            if (!beforeBoot) {
+              if (!hasPort || listening(port)) continue;
+              if (Number.isFinite(at)) {
+                if (now - at < STALE_START_MS) continue;
+                if (DESKTOP_SURFACES.has(e.startedBy.surface)) continue;
+              }
+            }
+            delete runtime.apps[id];
+            dropped.push(id);
+            gone.push(id);
+          }
+        }, emptyRuntime);
+      } catch (err) {
+        console.error("[configFile] Failed to prune stale runtime entries:", err.message);
+        return [];
+      }
+      for (const id of gone) history2((h) => h.closeRun(configPath, id, { endedBy: "unknown" }));
+      return dropped;
+    }
+    var DESKTOP_SURFACES = /* @__PURE__ */ new Set(["desktop", "web"]);
+    function recordPortKilled(configPath, port) {
+      const p = Number(port);
+      if (!Number.isInteger(p) || p < 1) return [];
+      let ids = [];
+      try {
+        ids = Object.entries(readRuntime(configPath).apps).filter(([, e]) => e && e.startedBy && !e.crashed && Number(e.port) === p).map(([id]) => id);
+      } catch {
+        return [];
+      }
+      for (const id of ids) recordStop(configPath, id);
+      return ids;
+    }
     function sendToSession(configPath, sessionId, appId, now = Date.now()) {
       if (!sessionId || !appId) return null;
       const request = { appId: String(appId), at: now };
@@ -364,6 +428,8 @@ var require_configFile = __commonJS({
       recordGone,
       recordCrash,
       clearCrash,
+      pruneStale,
+      recordPortKilled,
       logPathFor,
       readLogTail,
       readFileTail,
@@ -1356,21 +1422,38 @@ var require_status = __commonJS({
         };
       }
       const STARTING_GRACE_MS = 60 * 1e3;
+      const STALE_START_MS = 24 * 60 * 60 * 1e3;
+      const CRASH_SHOWN_MS = 7 * 24 * 60 * 60 * 1e3;
       function runtimeStateOf(rt, opts) {
         const o = opts || {};
         if (o.listening) return "running";
         if (!rt) return null;
-        if (rt.crashed) return "crashed";
-        const at = rt.startedBy && Date.parse(rt.startedBy.at);
         const now = o.now == null ? Date.now() : o.now;
-        if (Number.isFinite(at) && now - at < STARTING_GRACE_MS) return "starting";
+        if (rt.crashed) {
+          const c = Number(rt.crashed.at);
+          return Number.isFinite(c) && now - c < CRASH_SHOWN_MS ? "crashed" : null;
+        }
+        const at = rt.startedBy && Date.parse(rt.startedBy.at);
+        if (!Number.isFinite(at)) return null;
+        if (now - at < STARTING_GRACE_MS) return "starting";
         return "crashed";
+      }
+      function expectedPort(app) {
+        const a = app || {};
+        const m = /(?:^|\s)(?:--port|-p)(?:=|\s+)(\d{2,5})(?=\s|$)/.exec(String(a.command || ""));
+        const n = m ? Number(m[1]) : 0;
+        if (n >= 1 && n <= 65535) return n;
+        const p = Number(a.preferredPort);
+        return Number.isInteger(p) && p > 0 ? p : null;
       }
       return {
         STATES,
         statusOf,
         runtimeStateOf,
+        expectedPort,
         STARTING_GRACE_MS,
+        STALE_START_MS,
+        CRASH_SHOWN_MS,
         formatUptime,
         rowStateOf,
         PROVENANCE_KINDS,

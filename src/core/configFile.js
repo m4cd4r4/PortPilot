@@ -396,6 +396,84 @@ function pruneSessions(configPath, now = Date.now(), keepMs = SESSION_KEEP_MS) {
   return removed;
 }
 
+/**
+ * Drops the runtime entries that are history (#238), under the file lock. A start's History run
+ * closes as 'unknown', as recordGone does.
+ *  - a start from before the last boot (`bootAt`): no process survives a reboot;
+ *  - a start over a day old (status.STALE_START_MS) whose port nothing listens on, unless the
+ *    desktop or the web portal started it: launch's reconcileStale checks those against the live
+ *    process tree (a server on a fallback port is not gone, F102);
+ *  - a start with no time (an older version's) whose port nothing listens on;
+ *  - a crash stamp over a week old (status.CRASH_SHOWN_MS), or with no time.
+ * An entry with no recorded port is kept unless it predates the boot: nothing else shows it is gone.
+ * @param {string} configPath
+ * @param {{listening: (port: number) => boolean, now?: number, bootAt?: number}} o  listening must
+ *   come from a scan that succeeded: an empty scan reads every port free (callers skip the prune).
+ * @returns {string[]} the app ids dropped
+ */
+function pruneStale(configPath, { listening, now = Date.now(), bootAt = null } = {}) {
+  if (typeof listening !== 'function') return [];
+  let st = null;
+  for (const p of ['./status', './status.cjs']) {
+    try { st = require(p); break; } catch (err) { if (err.code !== 'MODULE_NOT_FOUND') throw err; }
+  }
+  if (!st) return [];
+  const { STALE_START_MS, CRASH_SHOWN_MS } = st;
+  const gone = [];
+  const dropped = [];
+  try {
+    updateJson(runtimePathFor(configPath), (runtime) => {
+      for (const [id, e] of Object.entries(runtime.apps || {})) {
+        if (!e || typeof e !== 'object') continue;
+        if (e.crashed) {
+          const at = Number(e.crashed.at);
+          if (!Number.isFinite(at) || now - at >= CRASH_SHOWN_MS) { delete runtime.apps[id]; dropped.push(id); }
+          continue;
+        }
+        if (!e.startedBy) continue;
+        const port = Number(e.port);
+        const hasPort = Number.isInteger(port) && port > 0;
+        const at = Date.parse(e.startedBy.at);
+        const beforeBoot = Number.isFinite(at) && Number.isFinite(bootAt) && at < bootAt;
+        if (!beforeBoot) {
+          if (!hasPort || listening(port)) continue;
+          if (Number.isFinite(at)) {
+            if (now - at < STALE_START_MS) continue;
+            if (DESKTOP_SURFACES.has(e.startedBy.surface)) continue;
+          }
+        }
+        delete runtime.apps[id];
+        dropped.push(id);
+        gone.push(id);
+      }
+    }, emptyRuntime);
+  } catch (err) {
+    console.error('[configFile] Failed to prune stale runtime entries:', err.message);
+    return [];
+  }
+  for (const id of gone) history((h) => h.closeRun(configPath, id, { endedBy: 'unknown' }));
+  return dropped;
+}
+// The surfaces that start apps from the desktop process (adoptedApps.startedByDesktop).
+const DESKTOP_SURFACES = new Set(['desktop', 'web']);
+
+/**
+ * Kill (by port) ended whatever listened on `port`: every start recorded on that port is a stop,
+ * not a crash that reads "crashed" until it is pruned (#238). Returns the app ids stopped.
+ */
+function recordPortKilled(configPath, port) {
+  const p = Number(port);
+  if (!Number.isInteger(p) || p < 1) return [];
+  let ids = [];
+  try {
+    ids = Object.entries(readRuntime(configPath).apps)
+      .filter(([, e]) => e && e.startedBy && !e.crashed && Number(e.port) === p)
+      .map(([id]) => id);
+  } catch { return []; }
+  for (const id of ids) recordStop(configPath, id);
+  return ids;
+}
+
 /** Asks a live session to look at an app's crash. Returns the request, or null. */
 function sendToSession(configPath, sessionId, appId, now = Date.now()) {
   if (!sessionId || !appId) return null;
@@ -417,7 +495,7 @@ function sendToSession(configPath, sessionId, appId, now = Date.now()) {
 
 module.exports = {
   readJson, writeJsonAtomic, withLock, updateJson,
-  runtimePathFor, readRuntime, recordStart, recordStop, recordGone, recordCrash, clearCrash,
+  runtimePathFor, readRuntime, recordStart, recordStop, recordGone, recordCrash, clearCrash, pruneStale, recordPortKilled,
   logPathFor, readLogTail, readFileTail, CRASH_TAIL_CHARS,
   sessionsDirFor, inboxPathFor, liveSessions, sendToSession, pruneSessions, SESSION_LIVE_MS, SESSION_KEEP_MS,
 };

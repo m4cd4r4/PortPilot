@@ -38,6 +38,14 @@ function verifyAdopted({ entry, listenerPid, procs }) {
   const at = Date.parse(entry.startedBy.at);
   if (!Number.isFinite(at)) return no('its start recorded no time');
   const byPid = new Map((procs || []).map((p) => [p.pid, p]));
+  // An MCP start records the pid LISTENING on its port when the port came up, not a shell (it may
+  // be stamped up to two minutes after the spawn, by the late watch). That pid listening now, in a
+  // process created no later than the stamp, is the same process: a pid is never reused while its
+  // process lives, and a later process with that pid would be created after the stamp (#239).
+  if (listenerPid === shellPid) {
+    const l = byPid.get(listenerPid);
+    if (l && Number.isFinite(l.created) && l.created <= at + CREATED_AFTER_MS) return { ok: true, pid: listenerPid };
+  }
   const shell = byPid.get(shellPid);
   if (shell && (!Number.isFinite(shell.created) || shell.created < at - CREATED_BEFORE_MS || shell.created > at + CREATED_AFTER_MS)) {
     return no(`process ${shellPid} is not the one it was started under`);
@@ -78,6 +86,40 @@ async function scanListener(scanPorts, port) {
   if (!Array.isArray(ports) || !ports.length) return undefined;
   const hit = ports.find((p) => Number(p.port) === Number(port));
   return (hit && hit.pid) || null;
+}
+
+/**
+ * Stop could not prove the server on the app's port is one PortPilot started (no record, a record
+ * with no pid, or one that fails verifyAdopted). Name what holds the port and point at Ports, where
+ * Kill makes the same own-process checks kill_port does, rather than a bare "not running" while
+ * Home reads Running (#239). Null when nothing (or only PortPilot itself) is on the port.
+ * @returns {Promise<{success: false, error: string, holderPort: number, holderPid: number} | null>}
+ */
+async function holderRefusal(port, why, scanPorts) {
+  if (!scanPorts || !Number.isInteger(port) || port < 1) return null;
+  let ports;
+  try { ports = await scanPorts(); } catch { return null; }
+  const hit = Array.isArray(ports) && ports.find((p) => Number(p.port) === port);
+  if (!hit || !hit.pid) return null;
+  const { isOwnPid } = require('../core/selfGuard');
+  if (isOwnPid(hit.pid)) return null;
+  const name = String(hit.processName || 'a process').replace(/\.exe$/i, '');
+  return {
+    success: false,
+    error: `Not stopped: ${why}. :${port} is held by ${name} (PID ${hit.pid}); stop it from Ports.`,
+    holderPort: port,
+    holderPid: hit.pid,
+  };
+}
+
+/** The port app `appId` listens on, from the config (its command's --port, else preferredPort). */
+function configuredPort(configPath, appId, readConfig) {
+  try {
+    const app = ((readConfig(configPath) || {}).apps || []).find((a) => a && a.id === appId);
+    return app ? require('../core/status').expectedPort(app) : null;
+  } catch {
+    return null;
+  }
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -122,9 +164,18 @@ async function stopAdopted(configPath, appId, deps = {}) {
   const listProcesses = deps.listProcesses || require('./processTree').listProcesses;
   const killProcess = deps.killProcess || require('./processManager').killProcess;
   const platform = deps.platform || require('os').platform();
+  const readConfig = deps.readConfig || ((p) => cf.readJson(p, () => ({ apps: [] })));
   const entry = configPath ? readRuntime(configPath).apps[appId] : null;
-  if (!entry || !entry.startedBy) return { success: false, error: 'App not found or not running' };
-  const port = Number(entry.port);
+  const appPort = () => (configPath ? configuredPort(configPath, appId, readConfig) : null);
+  // Quit stops many apps on one snapshot inside a time budget (F105): no extra scan for a message.
+  const holderScan = deps.snap ? null : scanPorts;
+  if (!entry || !entry.startedBy) {
+    // Started outside this desktop (a terminal, MCP before it stamped, a lost entry): no record to
+    // prove the listener is it, so say who holds the port instead (#239).
+    return (await holderRefusal(appPort(), 'PortPilot has no record of starting it', holderScan))
+      || { success: false, error: 'App not found or not running' };
+  }
+  const port = Number(entry.port) || appPort();
   if (!Number.isInteger(port) || port < 1) return { success: false, error: 'Not stopped: its start recorded no port' };
   const listenerPid = deps.snap ? deps.snap.listenerOf(port) : await scanListener(scanPorts, port);
   if (listenerPid === undefined) return { success: false, error: 'Not stopped: the port scan could not be read' };
@@ -134,8 +185,10 @@ async function stopAdopted(configPath, appId, deps = {}) {
     recordGone(configPath, appId, entry.startedBy.at);
     return { success: true, adopted: true, notRunning: true, message: `${appId} was not running; its record is cleared` };
   }
-  const v = verifyAdopted({ entry, listenerPid, procs });
-  if (!v.ok) return { success: false, error: `Not stopped: ${v.reason}` };
+  const v = verifyAdopted({ entry: { ...entry, port }, listenerPid, procs });
+  if (!v.ok) {
+    return (listenerPid && await holderRefusal(port, v.reason, holderScan)) || { success: false, error: `Not stopped: ${v.reason}` };
+  }
   const r = platform === 'win32' ? await killProcess(v.pid) : await killTreeUnix(v.pid, procs, deps);
   if (!r || !r.success) return r || { success: false, error: 'Failed to kill process' };
   const freeWithinMs = deps.freeWithinMs == null ? 5000 : deps.freeWithinMs;
@@ -201,4 +254,22 @@ async function reconcileStale(configPath, { before = Date.now(), deps = {} } = {
   return dropped;
 }
 
-module.exports = { verifyAdopted, stopAdopted, reconcileStale, snapshot, startedByDesktop };
+/**
+ * Launch: drop the runtime entries that are history (configFile.pruneStale, #238): starts from
+ * before the last boot, starts over a day old with nothing on their port, crash stamps over a week
+ * old. One scan; nothing is dropped when it fails. The MCP server runs the same prune at each
+ * session start.
+ * @returns {Promise<string[]>} the app ids dropped
+ */
+async function pruneStaleEntries(configPath, deps = {}) {
+  const scanPorts = deps.scanPorts || require('./portScanner').scanPorts;
+  const pruneStale = deps.pruneStale || require('../core/configFile').pruneStale;
+  const ports = await scanPorts();
+  if (!Array.isArray(ports) || !ports.length) return [];
+  const up = new Set(ports.map((p) => Number(p.port)));
+  // Fast Startup keeps an older boot time: that prunes less, never more.
+  const bootAt = deps.bootAt != null ? deps.bootAt : Date.now() - require('os').uptime() * 1000;
+  return pruneStale(configPath, { listening: (port) => up.has(Number(port)), bootAt });
+}
+
+module.exports = { verifyAdopted, stopAdopted, reconcileStale, pruneStaleEntries, snapshot, startedByDesktop };

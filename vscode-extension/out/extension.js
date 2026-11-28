@@ -192,8 +192,9 @@ function activate(context) {
         const shell = os.platform() === 'win32' ? 'cmd.exe' : '/bin/sh';
         const shellFlag = os.platform() === 'win32' ? '/c' : '-c';
         const env = { ...process.env, ...app.env };
-        if (app.preferredPort) {
-            env.PORT = String(app.preferredPort);
+        const port = (0, config_1.expectedPort)(app); // a command that pins --port binds there (#236)
+        if (port) {
+            env.PORT = String(port);
         }
         const terminal = vscode.window.createTerminal({
             name: `PortPilot: ${app.name}`,

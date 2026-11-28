@@ -4,7 +4,7 @@ import { exec } from 'child_process';
 import * as os from 'os';
 import {
   getConfigPath, readConfig, readRuntimeApps, updateConfig, generateId, logPathFor,
-  PortPilotApp, recordHumanStart, recordAppStop
+  PortPilotApp, recordHumanStart, recordAppStop, expectedPort
 } from './config';
 import { AppsTreeProvider, AppTreeItem, GroupTreeItem } from './appsTreeProvider';
 import { PortsTreeProvider, PortTreeItem } from './portsTreeProvider';
@@ -185,8 +185,9 @@ export function activate(context: vscode.ExtensionContext) {
     const shellFlag = os.platform() === 'win32' ? '/c' : '-c';
 
     const env = { ...process.env, ...app.env };
-    if (app.preferredPort) {
-      env.PORT = String(app.preferredPort);
+    const port = expectedPort(app); // a command that pins --port binds there (#236)
+    if (port) {
+      env.PORT = String(port);
     }
 
     const terminal = vscode.window.createTerminal({

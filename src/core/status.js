@@ -259,31 +259,63 @@
   // outlives the process until a PortPilot stop deletes it, so "entry but port
   // not listening" alone cannot tell a crash from a server still compiling.
   const STARTING_GRACE_MS = 60 * 1000;
+  // An entry is deleted only by a PortPilot stop, so an app that ended any other way (a reboot, a
+  // kill by port, a kill outside PortPilot) kept reading "crashed" for ever: 59 of 61 entries on one
+  // machine were over a day old (#238). The rule below still calls such an entry crashed (an app
+  // that ran for days and died an hour ago must still alert); configFile.pruneStale drops the ones
+  // that are history (from before the last boot, or a day old with nothing listening).
+  const STALE_START_MS = 24 * 60 * 60 * 1000;
+  // A crash stamp is shown for a week, the same window the desktop uses.
+  const CRASH_SHOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
   /**
    * @param {object|null} rt         the app's sidecar entry (null: PortPilot never started it)
    * @param {object} [opts]          { listening: boolean, now?: number (ms) }
    * @returns {'running'|'starting'|'crashed'|null}  null = nothing to report
-   * Order: listening > explicit crashed stamp > still inside the start grace
-   * window > crashed (a start was recorded, nothing is listening, and it is
-   * past the grace window, e.g. an app started by MCP, which cannot stamp).
+   * Order: listening > explicit crashed stamp (under a week old, as the desktop shows it) > still
+   * inside the start grace window > crashed (a start was recorded, nothing is listening, and it is
+   * past the grace window, e.g. an app started by MCP, which cannot stamp). A stamp or a start with
+   * no time (an older version's) is nothing to report: nothing shows when it happened.
    */
   function runtimeStateOf(rt, opts) {
     const o = opts || {};
     if (o.listening) return 'running';
     if (!rt) return null;
-    if (rt.crashed) return 'crashed';
-    const at = rt.startedBy && Date.parse(rt.startedBy.at);
     const now = o.now == null ? Date.now() : o.now;
-    if (Number.isFinite(at) && now - at < STARTING_GRACE_MS) return 'starting';
+    if (rt.crashed) {
+      const c = Number(rt.crashed.at);
+      return Number.isFinite(c) && now - c < CRASH_SHOWN_MS ? 'crashed' : null;
+    }
+    const at = rt.startedBy && Date.parse(rt.startedBy.at);
+    if (!Number.isFinite(at)) return null;
+    if (now - at < STARTING_GRACE_MS) return 'starting';
     return 'crashed';
+  }
+
+  /**
+   * The port an app will actually bind: a --port / -p flag in its command wins over preferredPort
+   * (a command that pins --port 3007 ignores the PORT env var). Every start check and every start
+   * record uses it, so History and the runtime stamp name the port the server is on (#236).
+   * @param {{command?: string, preferredPort?: number|null}} app
+   * @returns {number|null}
+   */
+  function expectedPort(app) {
+    const a = app || {};
+    const m = /(?:^|\s)(?:--port|-p)(?:=|\s+)(\d{2,5})(?=\s|$)/.exec(String(a.command || ''));
+    const n = m ? Number(m[1]) : 0;
+    if (n >= 1 && n <= 65535) return n;
+    const p = Number(a.preferredPort);
+    return Number.isInteger(p) && p > 0 ? p : null;
   }
 
   return {
     STATES,
     statusOf,
     runtimeStateOf,
+    expectedPort,
     STARTING_GRACE_MS,
+    STALE_START_MS,
+    CRASH_SHOWN_MS,
     formatUptime,
     rowStateOf,
     PROVENANCE_KINDS,

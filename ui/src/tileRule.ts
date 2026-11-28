@@ -11,6 +11,16 @@ import type { AppRec, Host, Profile, Snapshot } from './host';
 /** What a blocked tile tells the user. `ports` adds the link to the Ports screen, filtered to `port` when it is known. */
 export interface TileNotice { text: string; ports?: boolean; port?: number }
 
+/**
+ * A failed action as a notice. A Stop that could not prove PortPilot started the server on the
+ * app's port carries that port (holderPort, #239): the notice then links to Ports, where Kill can end it.
+ */
+export function noticeOf(e: unknown): TileNotice {
+  const err = e as (Error & { holderPort?: number }) | undefined;
+  const text = err?.message || 'That did not work.';
+  return err?.holderPort ? { text, ports: true, port: err.holderPort } : { text };
+}
+
 const proc = (name?: string) => (name || 'another process').replace(/\.exe$/i, '');
 
 /**

@@ -8,9 +8,9 @@ const os = require('os');
 const { probe } = require('./healthCheck');
 const { shareInfo } = require('./shareInfo');
 const reserver = require('./portReserver');
-const { recordStart, recordStop, clearCrash, readRuntime, liveSessions, sendToSession, readLogTail } = require('../core/configFile');
+const { recordStart, recordStop, recordPortKilled, clearCrash, readRuntime, liveSessions, sendToSession, readLogTail } = require('../core/configFile');
 const { createRunner, findClaude } = require('./diagnoseRunner');
-const { makeStartedBy, shortSession } = require('../core/status');
+const { makeStartedBy, shortSession, expectedPort } = require('../core/status');
 const { isOwnBinding, cmdNamesPath, cmdNamesFolder, cmdNamesSibling } = require('../core/selfGuard');
 const { folderToOpen } = require('../core/openFolder');
 
@@ -473,6 +473,8 @@ function setupIpcHandlers(ipcMain, configStore) {
   ipcMain.handle('ports:kill', async (_, port) => {
     try {
       const result = await killByPort(port);
+      // A start recorded on this port ended by a deliberate kill: a stop, not a crash for ever (#238).
+      if (result && result.success) recordPortKilled(configStore.configPath, Number(port));
       return result;
     } catch (error) {
       return { success: false, error: error.message };
@@ -518,13 +520,13 @@ function setupIpcHandlers(ipcMain, configStore) {
       const result = await startApp(appConfig);
       if (result && result.success && appConfig && appConfig.id) {
         recordStart(configStore.configPath, appConfig.id, makeStartedBy({ kind: 'human', surface: 'desktop' }),
-          { pid: result.pid, port: appConfig.preferredPort });
+          { pid: result.pid, port: expectedPort(appConfig) });
       } else if (result && result.exited && appConfig && appConfig.id) {
         // Dead within the start window (missing module or config, bad command):
         // record it as a run that crashed so the crash toast, Diagnose and Ask
         // Claude work for it, and tell the renderer not to show a bare error.
         recordStart(configStore.configPath, appConfig.id, makeStartedBy({ kind: 'human', surface: 'desktop' }),
-          { pid: null, port: appConfig.preferredPort });
+          { pid: null, port: expectedPort(appConfig) });
         emitCrash({ id: appConfig.id, name: appConfig.name, code: result.exitCode, errorTail: result.errorTail, pid: null, at: Date.now() });
         return { ...result, crashRaised: true };
       }

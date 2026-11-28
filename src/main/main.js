@@ -287,6 +287,9 @@ if (!gotTheLock) {
       // the watcher's first scan sees which ports PortPilot really still owns.
       require('./adoptedApps').reconcileStale(configStore.configPath, { before: launchedAt })
         .then((ids) => { if (ids.length) console.log(`[launch] closed ${ids.length} run(s) whose server was gone: ${ids.join(', ')}`); })
+        // Then entries from any surface that are a day past their start with nothing listening (#238).
+        .then(() => require('./adoptedApps').pruneStaleEntries(configStore.configPath))
+        .then((ids) => { if (ids.length) console.log(`[launch] pruned ${ids.length} stale runtime entr${ids.length === 1 ? 'y' : 'ies'}: ${ids.join(', ')}`); })
         .catch((err) => console.error('[launch] stale-start check failed:', err))
         .finally(() => { if (!quitCleanup) startLocalhostTracking(); });
       const { sweepIfDue } = require('../core/runSweep');

@@ -33,7 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.rowStateOf = void 0;
+exports.rowStateOf = exports.expectedPort = void 0;
 exports.getConfigPath = getConfigPath;
 exports.readConfig = readConfig;
 exports.readBrowserProfilesCached = readBrowserProfilesCached;
@@ -158,8 +158,11 @@ async function browserCall(tool, args = {}) {
 }
 /** Record that the user started an app from VS Code (best-effort, never throws). */
 function recordHumanStart(app) {
-    return configFile.recordStart(getConfigPath(), app.id, status.makeStartedBy({ kind: 'human', surface: 'vscode' }), { port: app.preferredPort });
+    return configFile.recordStart(getConfigPath(), app.id, status.makeStartedBy({ kind: 'human', surface: 'vscode' }), { port: (0, exports.expectedPort)(app) });
 }
+/** The port the app's command binds: a pinned --port / -p wins over preferredPort (#236). */
+const expectedPort = (app) => status.expectedPort(app);
+exports.expectedPort = expectedPort;
 /** Clear an app's provenance after it stops (best-effort, never throws). */
 function recordAppStop(appId) {
     return configFile.recordStop(getConfigPath(), appId);

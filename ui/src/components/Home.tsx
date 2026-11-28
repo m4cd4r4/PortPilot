@@ -6,7 +6,7 @@ import { runView } from '../legacy';
 import { sceneRun, sceneSummary, startScene, stopScene } from '../scenes';
 import { usePrefs } from '../prefs';
 import type { Thumbs } from '../useThumbs';
-import { appBlockedNow, openApp as openAppRule, openBrowser, profileBlocked, type TileNotice } from '../tileRule';
+import { appBlockedNow, noticeOf, openApp as openAppRule, openBrowser, profileBlocked, type TileNotice } from '../tileRule';
 import { TileNoticeLine } from './TileNoticeLine';
 
 interface Props { host: Host; t: Tally; loaded: boolean; onView: (v: View) => void; onPorts: (port?: number) => void; onOpenItem: (kind: 'app' | 'browser', id: string) => void; snap: Snapshot; thumbs: Thumbs; onDone: () => void }
@@ -90,7 +90,7 @@ export function Home({ host, t, loaded, onView, onPorts, onOpenItem, snap, thumb
 
   const run = (fn: () => Promise<unknown>) => {
     setNotice(null);
-    fn().catch((e) => setNotice({ text: (e as Error)?.message || 'That did not work.' })).finally(onDone);
+    fn().catch((e) => setNotice(noticeOf(e))).finally(onDone);
   };
   // Every tile and row follows the one rule in tileRule.ts: running opens, stopped starts then opens, a taken port says why.
   // The host is asked at the click: this page's snapshot can be a poll old, and would refuse a port

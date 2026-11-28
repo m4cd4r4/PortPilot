@@ -271,21 +271,38 @@ var require_status = __commonJS({
         };
       }
       const STARTING_GRACE_MS = 60 * 1e3;
+      const STALE_START_MS = 24 * 60 * 60 * 1e3;
+      const CRASH_SHOWN_MS = 7 * 24 * 60 * 60 * 1e3;
       function runtimeStateOf2(rt, opts) {
         const o = opts || {};
         if (o.listening) return "running";
         if (!rt) return null;
-        if (rt.crashed) return "crashed";
-        const at = rt.startedBy && Date.parse(rt.startedBy.at);
         const now = o.now == null ? Date.now() : o.now;
-        if (Number.isFinite(at) && now - at < STARTING_GRACE_MS) return "starting";
+        if (rt.crashed) {
+          const c = Number(rt.crashed.at);
+          return Number.isFinite(c) && now - c < CRASH_SHOWN_MS ? "crashed" : null;
+        }
+        const at = rt.startedBy && Date.parse(rt.startedBy.at);
+        if (!Number.isFinite(at)) return null;
+        if (now - at < STARTING_GRACE_MS) return "starting";
         return "crashed";
+      }
+      function expectedPort(app) {
+        const a = app || {};
+        const m = /(?:^|\s)(?:--port|-p)(?:=|\s+)(\d{2,5})(?=\s|$)/.exec(String(a.command || ""));
+        const n = m ? Number(m[1]) : 0;
+        if (n >= 1 && n <= 65535) return n;
+        const p = Number(a.preferredPort);
+        return Number.isInteger(p) && p > 0 ? p : null;
       }
       return {
         STATES,
         statusOf: statusOf2,
         runtimeStateOf: runtimeStateOf2,
+        expectedPort,
         STARTING_GRACE_MS,
+        STALE_START_MS,
+        CRASH_SHOWN_MS,
         formatUptime,
         rowStateOf,
         PROVENANCE_KINDS,
