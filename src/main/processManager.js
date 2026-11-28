@@ -4,6 +4,7 @@ const os = require('os');
 const path = require('path');
 const { recordStop, logPathFor, readFileTail } = require('../core/configFile');
 const { isOwnPid } = require('../core/selfGuard');
+const { expectedPort } = require('../core/status');
 
 // A kill aimed at PortPilot itself (Electron main, the MCP child, the in-process web agent):
 // refused before any shell command runs. `taskkill /T` on the main pid would take every managed
@@ -93,10 +94,11 @@ async function startApp(appConfig) {
         ComSpec: process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe'
       };
 
-      // Auto-set PORT environment variable if preferredPort is specified
-      // This ensures apps like react-scripts, vite, etc. use the correct port
-      if (appConfig.preferredPort && !execEnv.PORT) {
-        execEnv.PORT = appConfig.preferredPort.toString();
+      // Auto-set PORT so apps like react-scripts, vite, etc. use the app's port: the one its command
+      // pins with --port / -p, else preferredPort (#236).
+      const appPort = expectedPort(appConfig);
+      if (appPort && !execEnv.PORT) {
+        execEnv.PORT = String(appPort);
       }
 
       // stdout and stderr go straight to the log file (no pipe, no maxBuffer kill).
@@ -146,7 +148,7 @@ async function startApp(appConfig) {
         process: childProcess,
         pid: childProcess.pid,
         name,
-        port: appConfig.preferredPort || null,
+        port: expectedPort(appConfig),
         command,
         cwd,
         startTime: new Date(),

@@ -7,7 +7,7 @@ import { STALE_MS, cards, type Card } from '../model';
 import { OLDER_DAYS, loadLastRuns, olderIds, projectsOf, pruneOpen, rememberedRuns, sections, type Section } from '../projects';
 import { APP_VIEWS, gridClass, setPrefs, showsShot, usePrefs, type Prefs } from '../prefs';
 import type { Thumbs } from '../useThumbs';
-import { appBlockedNow, openApp, type TileNotice } from '../tileRule';
+import { appBlockedNow, noticeOf, openApp, type TileNotice } from '../tileRule';
 import { AppInspector } from './AppInspector';
 import { TileNoticeLine } from './TileNoticeLine';
 import { IconButton } from './icons';
@@ -83,7 +83,7 @@ export function Localhost({ host, snap, loaded, thumbs, onDone, manage, onManage
   }, []);
 
   const act = async (fn: () => Promise<void>) => {
-    try { setNotice(null); await fn(); onDone(); } catch (e) { setNotice({ text: (e as Error).message }); }
+    try { setNotice(null); await fn(); onDone(); } catch (e) { setNotice(noticeOf(e)); }
   };
   const open = (c: Card) => c.port && act(() => host.openUrl(`http://localhost:${c.port}`));
   // A taken port is reported here, when Start is pressed, and nowhere before it. It is explained,

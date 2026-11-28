@@ -114,6 +114,7 @@ interface StatusApi {
     running?: boolean; crashed?: boolean; exitCode?: number | null;
     uptimeSec?: number | null; startedBy?: StartedBy | null;
   }): RowState;
+  expectedPort(app: { command?: string; preferredPort?: number | null }): number | null;
 }
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const configFile: ConfigFileApi = require(path.join(__dirname, '..', 'runtime', 'core', 'configFile.js'));
@@ -214,8 +215,11 @@ export async function browserCall(tool: string, args: Record<string, unknown> = 
 /** Record that the user started an app from VS Code (best-effort, never throws). */
 export function recordHumanStart(app: PortPilotApp): boolean {
   return configFile.recordStart(getConfigPath(), app.id,
-    status.makeStartedBy({ kind: 'human', surface: 'vscode' }), { port: app.preferredPort });
+    status.makeStartedBy({ kind: 'human', surface: 'vscode' }), { port: expectedPort(app) });
 }
+
+/** The port the app's command binds: a pinned --port / -p wins over preferredPort (#236). */
+export const expectedPort = (app: PortPilotApp): number | null => status.expectedPort(app);
 
 /** Clear an app's provenance after it stops (best-effort, never throws). */
 export function recordAppStop(appId: string): boolean {

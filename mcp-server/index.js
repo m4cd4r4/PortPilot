@@ -565,6 +565,20 @@ function cmdNamesPath(commandLine, dir) {
   return false;
 }
 
+/** The command line names `folder` as one whole path component: .../ssf-site/... not .../ssf-site-v2/. */
+function cmdNamesFolder(commandLine, folder) {
+  const cmd = (commandLine || '').toLowerCase();
+  const name = (folder || '').toLowerCase();
+  if (!cmd || !name) return false;
+  for (let at = cmd.indexOf(name); at !== -1; at = cmd.indexOf(name, at + 1)) {
+    const before = at === 0 ? undefined : cmd[at - 1];
+    const after = cmd[at + name.length];
+    const sepBefore = before === undefined || before === '\\' || before === '/' || PATH_BEFORE.has(before);
+    if (sepBefore && (after === undefined || PATH_AFTER.has(after))) return true;
+  }
+  return false;
+}
+
 /** The pure matcher: `ports` already carry their `commandLine`. */
 function matchRunning(apps, ports) {
   const matched = new Set();
@@ -592,16 +606,16 @@ function matchRunning(apps, ports) {
     matched.add(p.port);
   }
 
-  // Phase 3: folder-name / app-name keyword evidence, last, on ports no stronger evidence claimed.
-  // Generic words ("clone") in a name must not take another app's port ahead of its preferredPort.
+  // Phase 3: the app's folder name as a whole path component, last, on ports no stronger evidence
+  // claimed. Words of the app's name are not evidence: Brave's Tor process (".../tor/watch/controlport")
+  // was taken for "ceasefire.watch" and "550 AU (main control)" by substring (#239).
   for (const app of apps) {
     if (result.has(app.id) || !app.cwd) continue;
     const folder = app.cwd.toLowerCase().split(/[\\/]/).filter(Boolean).pop() || '';
-    const keywords = [folder, ...app.name.toLowerCase().split(/[^a-z0-9]+/)].filter(k => k.length > 3);
+    if (folder.length <= 3) continue;
     for (const p of ports) {
       if (matched.has(p.port) || !neverSelf(p)) continue;
-      const cl = p.commandLine.toLowerCase();
-      if (cl && keywords.some(k => cl.includes(k))) {
+      if (cmdNamesFolder(p.commandLine, folder)) {
         result.set(app.id, p);
         matched.add(p.port);
         break;
@@ -672,9 +686,7 @@ function detachedCommand(platform, command, logPath) {
  * start checks look where the server really listens.
  */
 function expectedPort(app) {
-  const m = /(?:^|\s)(?:--port|-p)(?:=|\s+)(\d{2,5})(?=\s|$)/.exec(String(app.command || ''));
-  const n = m ? Number(m[1]) : 0;
-  return n >= 1 && n <= 65535 ? n : app.preferredPort || null;
+  return status.expectedPort(app); // src/core/status.js: every surface records the same port (#236)
 }
 
 /**
@@ -781,8 +793,10 @@ function stampStart(configPath, app, sessionId, client, pidOf = listenerPidOf) {
   // The pid listening on the port now: the readers use it to tell this process from a later one on
   // the same port. Best-effort; none recorded means no owner is ever shown for it.
   let pid = null;
-  try { pid = pidOf(app.preferredPort) || null; } catch { /* no pid */ }
-  return configFile.recordStart(configPath, app.id, startedBy, { port: app.preferredPort, pid });
+  // The port the command pins, not preferredPort: the run and the stamp name where the server is (#236).
+  const port = expectedPort(app);
+  try { pid = pidOf(port) || null; } catch { /* no pid */ }
+  return configFile.recordStart(configPath, app.id, startedBy, { port, pid });
 }
 
 /**
@@ -806,10 +820,11 @@ function listenerPidOf(port) {
 
 function stopApp(app) {
   const activePorts = scanPorts();
-  const portInfo = activePorts.find(p => p.port === app.preferredPort);
+  const port = expectedPort(app); // a command that pins --port listens there, not on preferredPort (#236)
+  const portInfo = activePorts.find(p => p.port === port);
 
   if (portInfo?.pid) {
-    const own = refuseKill(app.preferredPort, portInfo);
+    const own = refuseKill(port, portInfo);
     if (own) return { success: false, error: `${own.error}; it is not ${app.name}` };
     try {
       if (os.platform() === 'win32') {
@@ -823,7 +838,7 @@ function stopApp(app) {
     }
   }
 
-  if (app.preferredPort) return killPort(app.preferredPort);
+  if (port) return killPort(port);
   return { success: false, error: 'Could not find running process' };
 }
 
@@ -1295,6 +1310,8 @@ function createServer() {
     { port: z.number().describe('Port number') },
     async ({ port }) => {
       const result = killPort(port);
+      // A start recorded on this port ended by a deliberate kill: a stop, not a crash for ever (#238).
+      if (result.success) configFile.recordPortKilled(getConfigPath(), port);
       return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], isError: !result.success };
     }
   );
@@ -1601,6 +1618,27 @@ async function main() {
 // Only auto-start when run as the entry point (node index.js / fork), not when
 // imported by a test. Pure helpers below are exported for unit testing.
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-if (isMain) main().catch(console.error);
+if (isMain) {
+  main().catch(console.error);
+  pruneStaleSoon();
+}
+
+/**
+ * Every Claude session starts this server and the desktop app is mostly closed, so this is where
+ * runtime entries no surface reports any more get dropped (#238). After start-up, off the
+ * handshake; one scan, and no prune at all when the scan fails (an empty scan reads every port free).
+ */
+function pruneStaleSoon(delayMs = 5000) {
+  const t = setTimeout(() => {
+    try {
+      const ports = scanPorts();
+      if (!Array.isArray(ports) || !ports.length) return;
+      const up = new Set(ports.map((p) => Number(p.port)));
+      const bootAt = Date.now() - os.uptime() * 1000; // Fast Startup keeps an older boot: prunes less, never more
+      configFile.pruneStale(getConfigPath(), { listening: (port) => up.has(Number(port)), bootAt });
+    } catch { /* best effort: the next session tries again */ }
+  }, delayMs);
+  if (typeof t.unref === 'function') t.unref();
+}
 
 export { matchRunning, isOwnListener, cmdNamesPath, findRuns, rerunSteps, alreadyRunning, expectedPort,normPath, appAtCwd, cmdSafe, startRefusal, observedDuplicate,pickColor, resolveWorktreeGit, registerWorktree, stampStart, detachedCommand, prepareLog, startAndRecord, checkPort };

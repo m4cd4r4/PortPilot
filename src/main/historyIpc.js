@@ -9,7 +9,7 @@ const runHistory = require('../core/runHistory');
 const runSweep = require('../core/runSweep');
 const { rowThumbs } = require('../core/runView');
 const { readRuntime, recordStart } = require('../core/configFile');
-const { makeStartedBy } = require('../core/status');
+const { makeStartedBy, expectedPort } = require('../core/status');
 const { appForRun } = require('../core/runApp');
 const { probe } = require('./healthCheck');
 const reserver = require('./portReserver');
@@ -131,7 +131,7 @@ function setupHistoryIpc(ipcMain, configStore) {
       configStore.config = configStore.load(); // see the new app at once, not after the file watcher's debounce
       const app = configStore.getApp(reg.appId);
       if (!app) return { success: false, error: 'The app could not be registered.' };
-      const port = Number(app.preferredPort) || Number(reg.port) || null;
+      const port = expectedPort(app) || Number(reg.port) || null;
       if (port && await probe(port, '/', 1000) !== 'down') {
         return { success: false, error: `Something is already answering on :${port}.` };
       }

@@ -21,7 +21,7 @@ const { probe } = require('../main/healthCheck');
 const { shareInfo } = require('../main/shareInfo');
 const reserver = require('../main/portReserver');
 const { recordStart, recordStop, readRuntime } = require('./configFile');
-const { makeStartedBy } = require('./status');
+const { makeStartedBy, expectedPort } = require('./status');
 
 /**
  * @param {object} configStore
@@ -61,7 +61,7 @@ function createDispatcher(configStore, { surface = 'web' } = {}) {
       const result = await startApp(appConfig);
       if (result && result.success && appConfig && appConfig.id) {
         recordStart(configStore.configPath, appConfig.id, makeStartedBy({ kind: 'human', surface }),
-          { pid: result.pid, port: appConfig.preferredPort });
+          { pid: result.pid, port: expectedPort(appConfig) });
       }
       return result;
     },

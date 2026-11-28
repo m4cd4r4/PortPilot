@@ -81,14 +81,19 @@ const config = {
 const listen = (...ports) => new Map(ports.map((p) => [p, { port: p, pid: 1, processName: 'node.exe' }]));
 
 t('statusLine: crashed first, Claude mark, idle app left out', () => {
-  const runtime = { apps: { web: { startedBy: claudeStart, port: 3000 }, api: { startedBy: { kind: 'human', surface: 'desktop' } } } };
-  const line = statusLine(config, runtime, listen(3000, 5000));
+  // An hour-old start: past the start grace, inside the day after which it is history (#238).
+  const now = Date.parse('2026-10-07T05:00:00Z');
+  const at = '2026-10-07T04:00:00Z';
+  const runtime = { apps: { web: { startedBy: { ...claudeStart, at }, port: 3000 }, api: { startedBy: { kind: 'human', surface: 'desktop', at } } } };
+  const line = statusLine(config, runtime, listen(3000, 5000), now);
   assert.equal(line, '⚓ 1 crashed · 2 up · ✕ api · :3000 web✦ · :5000 docs');
 });
 
 t('statusLine: rows past three collapse to +N', () => {
-  const runtime = { apps: { api: {}, idle: {} } };
-  const line = statusLine(config, runtime, listen(3000, 5000));
+  const now = Date.parse('2026-10-07T05:00:00Z');
+  const hourOld = { startedBy: { kind: 'human', surface: 'desktop', at: '2026-10-07T04:00:00Z' } };
+  const runtime = { apps: { api: hourOld, idle: hourOld } };
+  const line = statusLine(config, runtime, listen(3000, 5000), now);
   assert.equal(line, '⚓ 2 crashed · 2 up · ✕ api · ✕ idle · :3000 web · +1');
 });
 

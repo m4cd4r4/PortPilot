@@ -76,6 +76,23 @@ for (const [label, matchRunning] of Object.entries(impls)) {
   const webAgent = { port: 7317, pid: 10, processName: 'node.exe', commandLine: 'node I:\\Scratch\\PortPilot-2026\\src\\agent\\server.js' };
   assert.strictEqual(matchRunning([self], [devMcp, webAgent]).get('pp')?.port, 7317, `${label}: the real web agent is still found`);
 
+  // #239: Brave's Tor process carries ".../tor/watch/controlport" on its command line. Words of an
+  // app's name ("watch", "control") are not evidence it is that app's server.
+  const tor = {
+    port: 56851, pid: 12, processName: 'tor-0.4.9.16-win32-brave-0',
+    commandLine: '"C:\\Users\\me\\AppData\\Local\\BraveSoftware\\Brave-Browser\\User Data\\tor\\tor-0.4.9.16-win32-brave-0" --DataDirectory "C:\\Users\\me\\AppData\\Local\\BraveSoftware\\Brave-Browser\\User Data\\tor\\data" --ControlPortWriteToFile "C:\\Users\\me\\AppData\\Local\\BraveSoftware\\Brave-Browser\\User Data\\tor\\watch\\controlport" --__OwningControllerProcess 4100',
+  };
+  const ceasefire = { id: 'cw', name: 'ceasefire.watch', cwd: 'I:/Scratch/ceasefire-watch-v2', preferredPort: 3200 };
+  const control = { id: 'au', name: '550 AU (main control)', cwd: 'I:/Scratch/550-AU', preferredPort: 3211 };
+  const torMatch = matchRunning([ceasefire, control], [tor]);
+  assert.strictEqual(torMatch.has('cw'), false, `${label}: Brave's Tor is not ceasefire.watch`);
+  assert.strictEqual(torMatch.has('au'), false, `${label}: Brave's Tor is not 550 AU (main control)`);
+  // The folder name as a whole path component is still evidence (a server started elsewhere in the tree).
+  const elsewhere = { port: 4100, pid: 13, processName: 'node.exe', commandLine: 'node D:\\mirror\\ceasefire-watch-v2\\server.js' };
+  assert.strictEqual(matchRunning([ceasefire], [elsewhere]).get('cw')?.port, 4100, `${label}: the folder name as a path component still matches`);
+  const longer = { port: 4101, pid: 14, processName: 'node.exe', commandLine: 'node D:\\mirror\\ceasefire-watch-v2-old\\server.js' };
+  assert.strictEqual(matchRunning([ceasefire], [longer]).has('cw'), false, `${label}: a longer folder name is not the folder`);
+
   // A cwd matches only at a path boundary: the parent's cwd is a prefix of its worktree's.
   const parent = { id: 'p', name: 'PortPilot', cwd: 'I:/Scratch/PortPilot-2026' };
   const child = { id: 'c', name: 'landing', cwd: 'I:/Scratch/PortPilot-2026-landing-redesign-340' };

@@ -256,6 +256,20 @@ export function cmdNamesPath(commandLine: string, dir: string): boolean {
   return false;
 }
 
+/** The command line names `folder` as one whole path component: .../ssf-site/... not .../ssf-site-v2/. */
+export function cmdNamesFolder(commandLine: string, folder: string): boolean {
+  const cmd = (commandLine || '').toLowerCase();
+  const name = (folder || '').toLowerCase();
+  if (!cmd || !name) return false;
+  for (let at = cmd.indexOf(name); at !== -1; at = cmd.indexOf(name, at + 1)) {
+    const before = at === 0 ? undefined : cmd[at - 1];
+    const after = cmd[at + name.length];
+    const sepBefore = before === undefined || before === '\\' || before === '/' || PATH_BEFORE.has(before);
+    if (sepBefore && (after === undefined || PATH_AFTER.has(after))) return true;
+  }
+  return false;
+}
+
 /** The pure matcher: `ports` already carry their `commandLine`. */
 export function matchRunning(
   apps: PortPilotApp[],
@@ -286,16 +300,16 @@ export function matchRunning(
     matched.add(p.port);
   }
 
-  // Phase 3: folder-name / app-name keyword evidence, last, on ports no stronger evidence claimed.
-  // Generic words ("clone") in a name must not take another app's port ahead of its preferredPort.
+  // Phase 3: the app's folder name as a whole path component, last, on ports no stronger evidence
+  // claimed. Words of the app's name are not evidence: Brave's Tor process (".../tor/watch/controlport")
+  // was taken for "ceasefire.watch" and "550 AU (main control)" by substring (#239).
   for (const app of apps) {
     if (result.has(app.id) || !app.cwd) continue;
     const folder = app.cwd.toLowerCase().split(/[\\/]/).filter(Boolean).pop() || '';
-    const keywords = [folder, ...app.name.toLowerCase().split(/[^a-z0-9]+/)].filter(k => k.length > 3);
+    if (folder.length <= 3) continue;
     for (const p of ports) {
       if (matched.has(p.port) || !neverSelf(p)) continue;
-      const cl = p.commandLine.toLowerCase();
-      if (cl && keywords.some(k => cl.includes(k))) {
+      if (cmdNamesFolder(p.commandLine, folder)) {
         result.set(app.id, p);
         matched.add(p.port);
         break;

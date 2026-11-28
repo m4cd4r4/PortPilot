@@ -10,7 +10,10 @@ const CRASH_SHOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
 async function ok(p: Promise<any>): Promise<any> {
   const r = await p;
-  if (r && r.success === false) throw new Error(r.error || 'Request failed');
+  if (r && r.success === false) {
+    // holderPort: a Stop refused because PortPilot cannot prove it started what holds that port (#239).
+    throw Object.assign(new Error(r.error || 'Request failed'), r.holderPort ? { holderPort: r.holderPort } : {});
+  }
   return r;
 }
 
