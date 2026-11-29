@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Host, Settings as S } from '../host';
 import { ACCENTS, APP_VIEWS, setPrefs, usePrefs, type Nav, type Prefs } from '../prefs';
+import { setPortal, usePortal } from '../portal';
 
 interface Props { host: Host }
 
@@ -130,6 +131,9 @@ export function Settings({ host }: Props) {
         </div>
       </fieldset>
 
+      <PortalGroup host={host} atLaunch={s.webPortalAtLaunch === true}
+        onAtLaunch={(v) => save({ webPortalAtLaunch: v }, 'Web portal at launch')} />
+
       {TOGGLES.map((g) => (
         <fieldset className="set-group" key={g.title}>
           <legend>{g.title}</legend>
@@ -156,6 +160,49 @@ export function Settings({ host }: Props) {
       </fieldset>
 
     </section>
+  );
+}
+
+/**
+ * The web portal: this same UI in a browser tab, served by the desktop app on this machine only.
+ * In the portal itself it says where you are; only the desktop window turns it on or off.
+ */
+function PortalGroup({ host, atLaunch, onAtLaunch }: { host: Host; atLaunch: boolean; onAtLaunch: (v: boolean) => void }) {
+  const portal = usePortal(host);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  if (host.kind === 'http') {
+    return (
+      <fieldset className="set-group" aria-label="Web portal">
+        <legend>Web portal</legend>
+        <p className="set-note">You are in the web portal at {location.origin}. It shows the same apps and browsers as the desktop window. Turn it off in the desktop app's Settings.</p>
+      </fieldset>
+    );
+  }
+
+  const toggle = async (on: boolean) => {
+    setBusy(true); setError('');
+    try { await setPortal(host, on); } catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  };
+  return (
+    <fieldset className="set-group" aria-label="Web portal">
+      <legend>Web portal</legend>
+      {error && <p className="notice" role="alert">{error}</p>}
+      <label className="set-row">
+        <input type="checkbox" checked={portal.running} disabled={busy} onChange={(e) => toggle(e.target.checked)} />
+        <span><strong>Web portal</strong>
+          <small>{portal.running && portal.url
+            ? <>On at <span data-portal-url>{portal.url}</span>. This machine only.</>
+            : 'This window in a browser tab on this machine: the same apps, browsers and history.'}</small></span>
+      </label>
+      <label className="set-row">
+        <input type="checkbox" checked={atLaunch} onChange={(e) => onAtLaunch(e.target.checked)} />
+        <span><strong>Turn the web portal on when PortPilot starts</strong><small>Keeps the address the same while the port is free.</small></span>
+      </label>
+      {portal.running && <button onClick={() => host.openPortal().catch((e) => setError((e as Error).message))}>Open in browser</button>}
+    </fieldset>
   );
 }
 

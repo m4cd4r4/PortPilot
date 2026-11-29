@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 /**
- * PortPilot Web Agent (v3 preview)
+ * PortPilot web portal
  *
- * A hardened loopback HTTP server that exposes PortPilot's backend to a browser
- * UI. Can run two ways:
- *   - Standalone:  `npm run agent`  (its own ConfigStore)
- *   - Embedded:    createAgent({ configStore }) from the Electron main process,
- *                  sharing the desktop app's ConfigStore + process table.
+ * A hardened loopback HTTP server that serves the desktop's own UI (src/ui-dist) to a browser tab,
+ * with window.portpilot rebuilt over HTTP (public/portpilot-web.js). Runs two ways:
+ *   - Embedded:    the desktop app's Settings > Web portal. createAgent({ configStore, invoke }) from
+ *                  the Electron main process: every call reaches the same ipcMain handler the
+ *                  window calls, and everything the window is sent is also sent to the portal.
+ *   - Standalone:  `npm run agent` (and the VS Code extension's portal). Its own ConfigStore and the
+ *                  same handlers run without Electron; what needs Electron says "Needs the desktop app".
  *
  * Defence layers (see SECURITY.md) - deliberately combined, none relied on alone:
  *   1. Binds to 127.0.0.1 ONLY              -> not reachable off-box.
@@ -15,6 +17,7 @@
  *   4. Origin allowlist + locked CORS       -> blocks cross-origin browser calls.
  *   5. Custom header forces CORS preflight  -> "simple request" CSRF can't reach /api.
  *   6. Strict CSP on the served UI          -> no remote scripts / exfiltration.
+ *   7. Channel allowlist                    -> the window's own chrome and the portal switch stay desktop-only.
  */
 const http = require('http');
 const fs = require('fs');
@@ -26,23 +29,47 @@ const { createDispatcher } = require('../core/dispatch');
 const { getConfigDir } = require('../core/configPath');
 const { writeAgent, removeAgent } = require('../core/agentFile');
 const browserApi = require('../core/browserApi');
+const channels = require('../core/portalChannels');
 
 const HOST = '127.0.0.1';
 const DEFAULT_PORT = parseInt(process.env.PORTPILOT_AGENT_PORT || '7317', 10);
 
-const RENDERER_DIR = path.join(__dirname, '..', 'renderer');
+const UI_DIR = path.join(__dirname, '..', 'ui-dist');
 const CORE_DIR = path.join(__dirname, '..', 'core');
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml' };
+const MIME = {
+  '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json',
+};
+// The same policy as the meta tag in ui/index.html, also sent as a header.
+const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+
+const NEEDS_DESKTOP = { success: false, code: 'NEEDS_DESKTOP', error: 'Needs the desktop app' };
+/** Handlers that call Electron (a dialog, a hidden window, the shell); the standalone agent has none. */
+const ELECTRON_CHANNELS = new Set(['shell:browseDirectory', 'shell:openPath', 'browser:art:choose', 'thumbs:capture', 'history:rerun']);
 
 /**
- * Build (but don't start) an agent bound to a ConfigStore.
- * @param {object} [opts.browserDeps]  browserRun deps override (tests only; real spawn/CDP otherwise)
- * @returns {{ start: Function, stop: Function, getInfo: Function }}
+ * Build (but don't start) a portal bound to a ConfigStore.
+ * @param {object}   opts.configStore
+ * @param {Function} [opts.invoke]       (channel, args) => result: the desktop's handler registry. Without
+ *                                       it only src/core/dispatch.js backs /api.
+ * @param {boolean}  [opts.watchConfig]  broadcast config-changed from the store's watcher (default true;
+ *                                       the desktop passes false because it forwards the window's events)
+ * @param {object}   [opts.browserDeps]  browserRun deps override (tests only; real spawn/CDP otherwise)
+ * @param {string}   [opts.uiDir]        the built UI (tests only; src/ui-dist otherwise)
+ * @returns {{ start: Function, stop: Function, getInfo: Function, broadcast: Function }}
  */
-function createAgent({ configStore, port = DEFAULT_PORT, token = crypto.randomBytes(32).toString('hex'), browserDeps, surface = 'web' }) {
-  const dispatch = createDispatcher(configStore, { surface });
+function createAgent({ configStore, port = DEFAULT_PORT, token = crypto.randomBytes(32).toString('hex'), browserDeps, surface = 'web', invoke, watchConfig = true, uiDir = UI_DIR }) {
   const sseClients = new Set();
+  let call = invoke;
+  if (!call) {
+    const dispatch = createDispatcher(configStore, { surface });
+    call = async (channel, args) => {
+      const r = await dispatch(channel, args);
+      return r && r.success === false && /^Unknown action/.test(r.error || '') ? NEEDS_DESKTOP : r;
+    };
+  }
 
   const allowedHosts = new Set([`${HOST}:${port}`, `localhost:${port}`]);
   const allowedOrigins = new Set([`http://${HOST}:${port}`, `http://localhost:${port}`]);
@@ -73,35 +100,46 @@ function createAgent({ configStore, port = DEFAULT_PORT, token = crypto.randomBy
   const send = (res, status, body, headers = {}) => { res.writeHead(status, headers); res.end(body); };
   const sendJson = (res, status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': 'application/json' });
 
-  // ---- Static UI: reuse the desktop renderer verbatim, inject token + shim ----
+  // ---- Static UI: the desktop's bundle, with the token and the HTTP bridge put in front of it ----
   const serveIndex = (res) => {
-    let html = fs.readFileSync(path.join(RENDERER_DIR, 'index.html'), 'utf8');
-    // The portal serves only the Apps view for now: drop the tabs it cannot back.
-    html = html.replace(/[ \t]*<button[^>]*data-view="(?:history|browsers)"[^>]*>[^<]*<\/button>\r?\n/g, '');
-    html = html.replace(/[ \t]*<script src="(?:\.\.\/core\/answerBlocks|\.\.\/core\/runView|\.\.\/core\/browserView|\.\.\/core\/titleBar|\.\.\/core\/palette|\.\.\/core\/sidebarModel|\.\.\/core\/homeModel|palette|sidebar|home|inspector|history|browsers|rowThumbs|nowStrip|diagnose)\.js"><\/script>\r?\n/g, '');
-    html = html.replace('</head>', `  <meta name="pp-token" content="${token}">\n</head>`);
-    html = html.replace('<script src="renderer.js"></script>',
-      '<script src="portpilot-web.js"></script>\n  <script src="renderer.js"></script>');
-    send(res, 200, html, { 'Content-Type': 'text/html; charset=utf-8' });
+    let html;
+    try { html = fs.readFileSync(path.join(uiDir, 'index.html'), 'utf8'); } catch {
+      return send(res, 503, 'The PortPilot UI is not built. Run "npm run build:ui".', { 'Content-Type': 'text/plain; charset=utf-8' });
+    }
+    // Classic scripts run before the bundle (a module script is deferred), so window.portpilot exists first.
+    const head = `<meta name="pp-token" content="${token}">\n  <script src="./core/portalChannels.js"></script>\n  <script src="./portpilot-web.js"></script>\n  `;
+    const at = html.indexOf('<script');
+    html = at >= 0 ? html.slice(0, at) + head + html.slice(at) : html.replace('</head>', `${head}</head>`);
+    send(res, 200, html, { 'Content-Type': MIME['.html'], 'Content-Security-Policy': CSP, 'Cache-Control': 'no-store' });
   };
   const serveStatic = (res, file, dir) => {
-    const full = path.join(dir, file);
-    if (!path.resolve(full).startsWith(path.resolve(dir))) return send(res, 403, 'Forbidden');
+    const base = path.resolve(dir);
+    const full = path.resolve(base, file);
+    if (full !== base && !full.startsWith(base + path.sep)) return send(res, 403, 'Forbidden');
     fs.readFile(full, (err, data) => {
       if (err) return send(res, 404, 'Not found');
-      send(res, 200, data, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+      send(res, 200, data, { 'Content-Type': MIME[path.extname(full).toLowerCase()] || 'application/octet-stream' });
     });
   };
 
-  // ---- Live updates: push config changes (e.g. MCP edits) to the browser ----
-  const broadcast = (event, data) => {
-    const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  // ---- Live updates: the window's events, sent on to every portal tab ----
+  const broadcast = (channel, args = []) => {
+    if (channels.WINDOW_ONLY_EVENTS.has(channel)) return;
+    const msg = `event: ${channel}\ndata: ${JSON.stringify(Array.isArray(args) ? args : [args])}\n\n`;
     for (const client of sseClients) { try { client.write(msg); } catch { /* dropped */ } }
   };
   const prevOnChange = configStore.onConfigChange;
-  configStore.onConfigChange = (payload) => {
-    if (typeof prevOnChange === 'function') { try { prevOnChange(payload); } catch { /* ignore */ } }
-    broadcast('config-changed', payload);
+  if (watchConfig) {
+    configStore.onConfigChange = (payload) => {
+      if (typeof prevOnChange === 'function') { try { prevOnChange(payload); } catch { /* ignore */ } }
+      broadcast('config-changed', [payload]);
+    };
+  }
+
+  const readBody = (req, limit, done) => {
+    let raw = '', tooBig = false;
+    req.on('data', (chunk) => { raw += chunk; if (raw.length > limit) { tooBig = true; req.destroy(); } });
+    req.on('end', () => { if (!tooBig) done(raw); });
   };
 
   const server = http.createServer((req, res) => {
@@ -110,19 +148,19 @@ function createAgent({ configStore, port = DEFAULT_PORT, token = crypto.randomBy
     setSecurityHeaders(res, req);
     if (req.method === 'OPTIONS') return send(res, 204, '');
 
-    // ---- API ----
+    // ---- API: { action: <ipc channel>, args: [...] } ----
     if (req.url === '/api' && req.method === 'POST') {
       if (!originOk(req)) return sendJson(res, 403, { success: false, error: 'Bad origin' });
       if (!tokenOk(req.headers['x-portpilot-token'])) return sendJson(res, 401, { success: false, error: 'Unauthorized' });
-      let raw = '', tooBig = false;
-      req.on('data', (chunk) => { raw += chunk; if (raw.length > 1_000_000) { tooBig = true; req.destroy(); } });
-      req.on('end', async () => {
-        if (tooBig) return;
+      readBody(req, 5_000_000, async (raw) => {
         let payload;
         try { payload = JSON.parse(raw || '{}'); } catch { return sendJson(res, 400, { success: false, error: 'Invalid JSON' }); }
-        const { action, args } = payload;
+        const { action, args } = payload || {};
         if (typeof action !== 'string') return sendJson(res, 400, { success: false, error: 'Missing action' });
-        sendJson(res, 200, await dispatch(action, Array.isArray(args) ? args : []));
+        if (!channels.routable(action)) return sendJson(res, 403, { success: false, code: 'NOT_ALLOWED', error: `Not available in the web portal: ${action}` });
+        let result;
+        try { result = await call(action, Array.isArray(args) ? args : []); } catch (err) { result = { success: false, error: err.message }; }
+        sendJson(res, 200, result === undefined ? null : result);
       });
       return;
     }
@@ -136,10 +174,7 @@ function createAgent({ configStore, port = DEFAULT_PORT, token = crypto.randomBy
       if (!tokenOk(req.headers['x-portpilot-token'])) return sendJson(res, 401, { success: false, error: 'Unauthorized' });
       let tool;
       try { tool = decodeURIComponent(req.url.slice('/api/browser/'.length).split('?')[0]); } catch { tool = ''; }
-      let raw = '', tooBig = false;
-      req.on('data', (chunk) => { raw += chunk; if (raw.length > 100_000) { tooBig = true; req.destroy(); } });
-      req.on('end', async () => {
-        if (tooBig) return;
+      readBody(req, 100_000, async (raw) => {
         let args;
         try { args = JSON.parse(raw || '{}'); } catch { return sendJson(res, 400, { success: false, error: 'Invalid JSON' }); }
         const result = await browserApi.call(configStore.configPath, tool, args, { surface: 'http', deps: browserDeps });
@@ -163,19 +198,14 @@ function createAgent({ configStore, port = DEFAULT_PORT, token = crypto.randomBy
 
     // ---- Static UI (GET only; protected by Host check above) ----
     if (req.method === 'GET') {
-      if (req.url === '/' || req.url === '/index.html') return serveIndex(res);
-      if (req.url === '/portpilot-web.js') return serveStatic(res, 'portpilot-web.js', PUBLIC_DIR);
-      if (req.url === '/renderer.js') return serveStatic(res, 'renderer.js', RENDERER_DIR);
-      if (req.url === '/styles.css') return serveStatic(res, 'styles.css', RENDERER_DIR);
-      if (req.url === '/styles-v4.css') return serveStatic(res, 'styles-v4.css', RENDERER_DIR);
+      let url;
+      try { url = decodeURIComponent(req.url.split('?')[0]); } catch { return send(res, 400, 'Bad URL'); }
+      if (url === '/' || url === '/index.html') return serveIndex(res);
+      if (url === '/portpilot-web.js') return serveStatic(res, 'portpilot-web.js', PUBLIC_DIR);
+      if (url === '/core/portalChannels.js') return serveStatic(res, 'portalChannels.js', CORE_DIR);
       // There is no icon to serve; 204 stops the browser logging a 404 console error on every load.
-      if (req.url === '/favicon.ico') return send(res, 204, '');
-      // The renderer loads the shared status/classification model as a browser
-      // global (it can't require under CSP). Without this route it 404s and
-      // window.PortPilotStatus is undefined -> classify() throws on scan.
-      if (req.url === '/core/status.js') return serveStatic(res, 'status.js', CORE_DIR);
-      if (req.url === '/core/conflict.js') return serveStatic(res, 'conflict.js', CORE_DIR);
-      if (req.url === '/core/nowStrip.js') return serveStatic(res, 'nowStrip.js', CORE_DIR);   // renderer.js reads homeLayoutOf from it
+      if (url === '/favicon.ico' && !fs.existsSync(path.join(uiDir, 'favicon.ico'))) return send(res, 204, '');
+      return serveStatic(res, url.replace(/^\/+/, ''), uiDir);
     }
     send(res, 404, 'Not found');
   });
@@ -194,10 +224,31 @@ function createAgent({ configStore, port = DEFAULT_PORT, token = crypto.randomBy
       for (const c of sseClients) { try { c.end(); } catch { /* ignore */ } }
       sseClients.clear();
       // restore the previous onConfigChange so we don't leak this instance
-      configStore.onConfigChange = prevOnChange;
-      return new Promise((resolve) => server.close(resolve));
+      if (watchConfig) configStore.onConfigChange = prevOnChange;
+      // close() alone waits for every open connection, and a tab polling every 5 s keeps its
+      // keep-alive sockets busy, so turning the portal off never finished. Drop them.
+      const closed = new Promise((resolve) => server.close(resolve));
+      if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+      return closed;
     },
-    getInfo: info
+    getInfo: info,
+    broadcast,
+  };
+}
+
+/**
+ * The desktop's handlers, run without Electron (standalone agent). Starts are stamped with this
+ * agent's surface, and a handler that needs Electron answers NEEDS_DESKTOP instead of failing on it.
+ */
+function standaloneInvoker(configStore, surface) {
+  const { recordingIpcMain, createInvoker } = require('../main/ipcRegistry');
+  const fake = recordingIpcMain();
+  require('../main/ipcHandlers').setupIpcHandlers(fake, configStore, { surface });
+  let agent = null;
+  const invoke = createInvoker(fake.registry, (channel, args) => agent && agent.broadcast(channel, args));
+  return {
+    invoke: (channel, args) => (ELECTRON_CHANNELS.has(channel) ? Promise.resolve(NEEDS_DESKTOP) : invoke(channel, args)),
+    bind: (a) => { agent = a; },
   };
 }
 
@@ -227,7 +278,10 @@ async function main() {
   const configStore = new ConfigStore(null);
   // Auto-pick a free port from the default up so a busy 7317 doesn't error out.
   const port = (await findAvailablePort(DEFAULT_PORT)) || DEFAULT_PORT;
-  const agent = createAgent({ configStore, port, surface: agentSurface() });
+  const surface = agentSurface();
+  const handlers = standaloneInvoker(configStore, surface);
+  const agent = createAgent({ configStore, port, surface, invoke: handlers.invoke });
+  handlers.bind(agent);
   let started;
   try {
     started = await agent.start();
@@ -246,7 +300,7 @@ async function main() {
     file = writeAgent(getConfigDir(), { ...started, pid: process.pid });
   } catch (e) { console.error('Could not write agent.json:', e.message); }
 
-  console.log('\n  PortPilot Web Agent running (loopback only)\n');
+  console.log('\n  PortPilot web portal running (loopback only)\n');
   console.log(`  →  ${started.url}`);
   console.log('\n  Bound to 127.0.0.1 and protected by a per-session token.');
   if (file) console.log(`  Token also written to ${file} (chmod 600).`);
@@ -285,7 +339,7 @@ async function main() {
   process.on('disconnect', () => void shutdown());
 }
 
-module.exports = { createAgent, openBrowser, DEFAULT_PORT, agentSurface };
+module.exports = { createAgent, standaloneInvoker, openBrowser, DEFAULT_PORT, agentSurface, NEEDS_DESKTOP, ELECTRON_CHANNELS };
 
 if (require.main === module) {
   main().catch((err) => { console.error(err); process.exit(1); });

@@ -4,7 +4,11 @@ const { contextBridge, ipcRenderer } = require('electron');
  * Expose protected methods to renderer via contextBridge
  * This maintains security while allowing IPC communication
  */
+// The web portal builds the same object over HTTP from src/core/portalChannels.js; a sandboxed
+// preload cannot require that table, so tests/portal-bridge.test.cjs keeps the two in step.
 contextBridge.exposeInMainWorld('portpilot', {
+  host: 'desktop', // 'web' in the portal (src/agent/public/portpilot-web.js)
+
   // Port operations
   ports: {
     scan: () => ipcRenderer.invoke('ports:scan'),

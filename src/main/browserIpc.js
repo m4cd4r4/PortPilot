@@ -18,8 +18,8 @@ const { duplicateProfile } = require('../core/browserDuplicate');
 const { listExtensions } = require('../core/browserExtensions');
 const history = require('../core/browserHistory');
 
-const SURFACE = 'desktop';
-const AGENT = 'PortPilot desktop';
+const DESKTOP_SURFACE = 'desktop';
+const DESKTOP_AGENT = 'PortPilot desktop';
 const LIST_TTL_MS = 1500;
 const lower = (s) => String(s).trim().toLowerCase();
 
@@ -70,6 +70,9 @@ function failure(err) {
 
 function setupBrowserIpc(ipcMain, configStore, injected = {}) {
   const configPath = () => configStore.configPath;
+  // The standalone portal runs these handlers too, and stamps its own surface (src/agent/server.js).
+  const SURFACE = injected.surface || DESKTOP_SURFACE;
+  const AGENT = SURFACE === DESKTOP_SURFACE ? DESKTOP_AGENT : `PortPilot ${SURFACE}`;
   const ctx = () => ({ surface: SURFACE, ...(injected.runDeps ? { deps: injected.runDeps } : {}), ...(injected.pollMs ? { pollMs: injected.pollMs } : {}) });
   const runDeps = () => injected.runDeps || run.defaultDeps();
   const ttl = injected.listTtlMs ?? LIST_TTL_MS;

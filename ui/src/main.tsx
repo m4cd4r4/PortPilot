@@ -6,6 +6,8 @@ import { applyPrefs } from './prefs';
 import './styles.css';
 
 applyPrefs();
+// The web portal has no native window controls to clear (styles.css :root[data-host='web']).
+if ((window as any).portpilot?.host === 'web') document.documentElement.dataset.host = 'web';
 applyTheme(loadTheme() === 'system' ? null : loadTheme());
 
 createRoot(document.getElementById('root')!).render(<App host={createHost()} />);

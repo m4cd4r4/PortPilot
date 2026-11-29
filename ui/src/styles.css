@@ -52,6 +52,10 @@ button:disabled { cursor: default; opacity: 0.45; }
 .link-btn { background: none; border: 0; padding: 4px 8px; color: var(--mut); font-size: 12.5px; text-align: left; }
 .link-btn:hover { color: var(--tx); }
 .shell[data-nav='side'] .topbar { display: none; }
+/* Web portal (a browser tab): no window controls to clear, so no drag strip and no right gutter. */
+:root[data-host='web'] .dragbar { display: none; }
+:root[data-host='web'] .topbar { padding-right: 16px; }
+:root[data-host='web'] .sidebar { padding-top: 16px; }
 .shell[data-nav='top'] .sidebar, .shell[data-nav='top'] .dragbar { display: none; }
 @media (max-width: 720px) {
   .shell[data-nav] .sidebar, .shell[data-nav] .dragbar { display: none; }

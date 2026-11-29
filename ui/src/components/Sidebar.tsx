@@ -2,7 +2,11 @@ import { MORE_VIEWS, VIEWS, type Alert, type View } from '../model';
 
 import { AlertsBell, type AlertAct } from './AlertsBell';
 
-interface Props { view: View; onView: (v: View) => void; onSearch: () => void; alerts: Alert[]; onAlert: (a: Alert, act: AlertAct) => void }
+interface Props {
+  view: View; onView: (v: View) => void; onSearch: () => void; alerts: Alert[]; onAlert: (a: Alert, act: AlertAct) => void;
+  /** Set while the web portal is on (desktop window only): opens it in the default browser. */
+  onOpenPortal?: () => void;
+}
 
 const PATHS: Record<string, string> = {
   home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
@@ -31,7 +35,7 @@ export const MARK = (
 );
 
 /** The Ledger navigation: every section in one column. Tab buttons carry only their label as text. */
-export function Sidebar({ view, onView, onSearch, alerts, onAlert }: Props) {
+export function Sidebar({ view, onView, onSearch, alerts, onAlert, onOpenPortal }: Props) {
   const item = (v: { view: View; label: string }) => (
     <button key={v.view} role="tab" aria-selected={view === v.view} className={view === v.view ? 'on' : ''}
       onClick={() => onView(v.view)}><Icon name={v.view} />{v.label}</button>
@@ -46,6 +50,7 @@ export function Sidebar({ view, onView, onSearch, alerts, onAlert }: Props) {
         {[...VIEWS, ...MORE_VIEWS].map(item)}
       </nav>
       <div className="sfoot">
+        {onOpenPortal && <button className="link-btn portal-open" onClick={onOpenPortal} title="Open the web portal in your browser">Open in browser</button>}
         <AlertsBell alerts={alerts} where="side" onAct={onAlert} />
         <nav className="snav" role="tablist" aria-label="Settings">{item({ view: 'settings', label: 'Settings' })}</nav>
       </div>

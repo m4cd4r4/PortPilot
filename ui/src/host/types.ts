@@ -13,6 +13,8 @@ export interface Settings {
   autoScan?: boolean; scanInterval?: number; closeToTray?: boolean; stopAppsOnQuit?: boolean; openAtLogin?: boolean;
   autoResizeWindow?: boolean; notifyOnCrash?: boolean; autoTrackLocalhost?: boolean; autoRegister?: boolean; openDevTools?: boolean;
   historySnapshots?: boolean; historyMaxRuns?: number; historyMaxMB?: number; rowPreviews?: boolean;
+  /** Turn the web portal on at every launch of the desktop app. */
+  webPortalAtLaunch?: boolean;
   discovery?: { scanPaths?: string[]; maxDepth?: number; autoScanOnStartup?: boolean };
 }
 export interface ShareInfo { localUrl: string; lanUrl: string | null; qrDataUrl: string | null }
@@ -82,9 +84,18 @@ export interface BrowserSession {
 /** What Open again did: tabs opened, failed, and whether saved addresses had secrets stripped. */
 export interface ReopenResult { name: string; opened: number; failed: number; hidden?: boolean }
 
-/** What the UI needs from whoever hosts it: Electron IPC today, HTTP (web portal) and VS Code postMessage later. */
+/** The web portal: the desktop's UI in a browser tab, served by the desktop app (Settings, Web portal). */
+export interface PortalState { running: boolean; url?: string }
+
+/** What the UI needs from whoever hosts it: Electron IPC (the window), HTTP (the web portal), VS Code postMessage later. */
 export interface Host {
   kind: 'electron' | 'http' | 'vscode';
+  /** Whether the web portal is on, and its address. */
+  portal(): Promise<PortalState>;
+  /** Turn the portal on or off (the desktop window only). */
+  setPortal(on: boolean): Promise<PortalState>;
+  /** Open the portal in the default browser. */
+  openPortal(): Promise<void>;
   snapshot(): Promise<Snapshot>;
   startApp(app: AppRec): Promise<void>;
   stopApp(id: string): Promise<void>;

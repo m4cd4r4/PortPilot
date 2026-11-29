@@ -19,6 +19,7 @@ import { CrashToasts } from './components/CrashToasts';
 import { AppInspector } from './components/AppInspector';
 import type { AlertAct } from './components/AlertsBell';
 import { startApp } from './tileRule';
+import { usePortal } from './portal';
 
 const EMPTY: Snapshot = { apps: [], groups: [], running: {}, crashed: {}, conflicts: [], profiles: [], ports: [] };
 
@@ -105,12 +106,17 @@ export function App({ host }: { host: Host }) {
     else if (a.appId && act === 'dismiss') host.dismissCrash(a.appId).then(refresh, fail);
   }, [host, refresh, restart]);
   const logsApp = logsFor ? snap.apps.find((a) => a.id === logsFor) : undefined;
+  // The desktop window offers the portal while it is on; the portal tab is already there.
+  const portal = usePortal(host);
+  const onOpenPortal = portal.running && host.kind !== 'http'
+    ? () => { host.openPortal().catch((e) => setNotice((e as Error).message)); }
+    : undefined;
 
   return (
     <div className="shell" data-nav={prefs.nav}>
-      <Sidebar view={view} onView={setView} onSearch={() => setPaletteOpen(true)} alerts={t.alerts} onAlert={onAlert} />
+      <Sidebar view={view} onView={setView} onSearch={() => setPaletteOpen(true)} alerts={t.alerts} onAlert={onAlert} onOpenPortal={onOpenPortal} />
       <div className="col">
-        <TopBar view={view} onView={setView} onSearch={() => setPaletteOpen(true)} alerts={t.alerts} onAlert={onAlert} />
+        <TopBar view={view} onView={setView} onSearch={() => setPaletteOpen(true)} alerts={t.alerts} onAlert={onAlert} onOpenPortal={onOpenPortal} />
         <div className="dragbar" aria-hidden="true" />
         <main className="main" id="main">
           {error && <p className="notice" role="alert">Could not read PortPilot state: {error}</p>}
