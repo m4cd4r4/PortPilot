@@ -8,7 +8,7 @@
  * is stopped in the browser; a config change made outside reaches the browser as an event; the
  * window offers Open in browser; the portal refuses the window's own channels; and turning the
  * portal off shows the banner instead of an empty PortPilot.
- * PORTPILOT_SHOTS_DIR=<dir> saves the portal at 1440 and 390 wide.
+ * PORTPILOT_SHOTS_DIR=<dir> saves the portal at 1440, 390 and 2560 wide.
  */
 const h = require('./e2e-harness');
 const { fs, path, until } = h;
@@ -89,6 +89,17 @@ async function main() {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.click('role=tab[name="Apps"]');
     }
+
+    console.log('step: a very wide browser window');
+    await page.setViewportSize({ width: 2560, height: 900 });
+    await page.waitForTimeout(400);
+    const shell = await page.locator('.shell').boundingBox();
+    check('on a 2560-wide screen the app stops at 1760 and is centred',
+      shell && Math.abs(shell.width - 1760) <= 2 && Math.abs(shell.x - (2560 - shell.width) / 2) <= 2, JSON.stringify(shell));
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'portal-apps-2560.png') });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const narrow = await page.locator('.shell').boundingBox();
+    check('at 1440 the app fills the window', narrow && narrow.x === 0 && narrow.width === 1440, JSON.stringify(narrow));
 
     console.log('step: stop in the window, see it in the browser');
     await card(win).getByRole('button', { name: 'Stop' }).click();
