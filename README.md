@@ -239,17 +239,17 @@ One config file and one run record sit behind every surface, so an app you add i
 
 <img src="docs/screenshots/vscode-v4-tiles.png" alt="The PortPilot sidebar in VS Code: tiles for five running apps with page pictures and three browser profiles, then the Apps list grouped as Work and Personal and the Active Ports list of dev servers" width="420">
 
-**Web portal** ([details](docs/REFERENCE.md#web-agent-preview))
-- The classic Apps view in your browser, from `npm run agent`.
-- It binds `127.0.0.1` only and needs a per-session token.
-- The new screens, row previews and crash toasts are not in the portal yet.
+**Web portal** ([details](docs/REFERENCE.md#web-portal))
+- The desktop window in a browser tab: every screen, on the same apps and browsers. Turn it on in Settings, "Web portal", then "Open in browser".
+- A start or stop in the tab shows in the window, and the other way round.
+- It binds `127.0.0.1` only and needs a per-session token. `npm run agent` runs it without the desktop app, minus the folder picker and page pictures.
 
 **Tray**
 - A tray menu with a Stop per running app keeps your servers alive after you close the window.
 
 ## More
 
-Everything else (the 26 MCP tools, badges, keyboard shortcuts, config file, web agent, development and testing) is in the [reference](docs/REFERENCE.md).
+Everything else (the 26 MCP tools, badges, keyboard shortcuts, config file, web portal, development and testing) is in the [reference](docs/REFERENCE.md).
 
 What changed in each version: [CHANGELOG.md](CHANGELOG.md) and [GitHub Releases](https://github.com/m4cd4r4/PortPilot/releases).
 

@@ -1,6 +1,6 @@
 # PortPilot reference
 
-Everything the [README](../README.md) leaves out: the MCP tools, browser-profile rules, config, badges, shortcuts, the web agent and how to build and test.
+Everything the [README](../README.md) leaves out: the MCP tools, browser-profile rules, config, badges, shortcuts, the web portal and how to build and test.
 
 <a id="mcp-tools"></a>
 
@@ -136,24 +136,28 @@ A pulsing yellow 🐳 means Docker Desktop is not running (click to start it); g
 }
 ```
 
-## Web agent (preview)
+## Web portal
 
-PortPilot can run as a local web app: the same UI in your browser, backed by a hardened loopback agent.
+The web portal is the desktop window in a browser tab: the same screens, calling the same handlers, on the same apps, browsers and history.
+
+**From the desktop app (the usual way).** Settings, "Web portal": turn the switch on and it shows the address (`http://127.0.0.1:7317/`, or the next free port). "Turn the web portal on when PortPilot starts" keeps it on across restarts. While it is on, "Open in browser" sits in the sidebar and the top bar.
+
+- An app started in the tab shows as running in the window, and the other way round. Changes Claude makes over MCP arrive in the tab without a reload.
+- The desktop process stays the backend (tray, crash watching, page pictures, browser launch), so keep it running in the tray.
+- A tab cannot change the window's title bar or tray, or turn the portal off.
+- If PortPilot quits, the tab shows a banner instead of an empty list. After a restart the token changes: reload the tab.
+- Starts from a tab are recorded as from the desktop, since the desktop process runs them.
+
+**Standalone, no Electron:**
 
 ```bash
 npm run agent
 # http://127.0.0.1:7317/
 ```
 
-Because the backend can start and kill processes, it is locked down:
+It serves the same UI on the same handlers. What needs Electron says "Needs the desktop app": the folder picker (you type the path instead), opening a folder, choosing a profile picture, live page screenshots and re-running an old version. Run the standalone agent or the desktop app, not both: they track started processes separately.
 
-- Binds to **`127.0.0.1` only**
-- A **per-session token** on every API call
-- **Host-header** validation (defeats DNS rebinding) and **Origin/CORS** lockdown
-- A custom header forces a **CORS preflight**, blocking cross-site requests
-- Strict **CSP**; token file written `chmod 600`
-
-Full threat model: [SECURITY.md](../SECURITY.md). Run either the desktop app or the agent, not both at once: they track started processes separately.
+Because the backend can start and kill processes, it is locked down: `127.0.0.1` only, a per-session token on every call, Host and Origin allowlists, a forced CORS preflight, a strict CSP and a channel allowlist. Full threat model: [SECURITY.md](../SECURITY.md).
 
 ## Development and testing
 
