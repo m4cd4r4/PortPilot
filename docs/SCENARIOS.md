@@ -60,14 +60,24 @@ Unit checks (`npm run test:unit`, `npm run test:mcp`) cover the logic; these sce
 | Capture current position on a running profile whose window was moved | Move the window, press Capture, Save | The four fields hold the real window's numbers; the saved profile has them | `tests/browsers-purpose.e2e.js` |
 | Duplicate a profile that holds a saved password | Duplicate in a real, signed-in install | The new profile asks for the password-manager sign-in once; no password was copied | Manual: needs a Web Store install |
 
+## Web portal
+
+| Situation | Check from outside | Pass looks like | Run by |
+|---|---|---|---|
+| The preload and the browser bridge expose the same calls | Build both from the channel table and compare | Same method names and channels; desktop-only channels get `403 NOT_ALLOWED` over `/api` | `tests/portal-bridge.test.cjs` |
+| Start an app in a portal tab | Read the desktop window's row and the port | The window shows it running; the port answers | `tests/web-portal-mirror.e2e.js` |
+| Stop it in the window | Read the tab's row | The tab shows it stopped without a reload | `web-portal-mirror.e2e.js` |
+| Another client edits the apps list | Write the config, read the tab | The change shows in the tab without a reload | `web-portal-mirror.e2e.js` |
+| A tab tries to turn the portal off | `POST /api` with `agent:stop` | `403`; the portal keeps answering | `web-portal-mirror.e2e.js` |
+| The portal is turned off while a tab is open | Turn it off in the window, read the tab | The switch finishes; the tab shows a banner, not an empty apps list | `web-portal-mirror.e2e.js` |
+| `npm run agent` on its own | Load the page, call a desktop-only handler | The new UI renders; Electron-only actions say `Needs the desktop app` | `tests/web-portal-standalone.e2e.js` |
+
 ## Not yet automated
 
 | Situation | Pass looks like | Why not yet |
 |---|---|---|
 | The plugin in a real `claude` session starts an app | `start_app` shows `claude <id>` in the desktop row | Needs `claude` in a pty (next phase) |
 | The VS Code view lists running first, ports name their app, crashes alert | Matches the desktop rows | Needs an Extension Development Host with a throwaway `--user-data-dir` (next phase) |
-| The web portal shows the same states | Same words and glyphs as the desktop | Plan row 24 (portal has no History or crash toast yet) |
-
 ## Running them
 
 ```

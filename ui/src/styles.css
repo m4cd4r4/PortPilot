@@ -30,7 +30,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 button:disabled { cursor: default; opacity: 0.45; }
 :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 
-.shell { display: flex; height: 100%; }
+/* The app stops widening at --shell-max and centres; on a wide screen the panels still meet its edges. */
+:root { --shell-max: 1760px; --gutter: max(0px, calc((100vw - var(--shell-max)) / 2)); }
+.shell { display: flex; height: 100%; max-width: var(--shell-max); margin: 0 auto; }
+@media (min-width: 1761px) { .shell { border-inline: 1px solid var(--bd); } }
 .col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 /* Sidebar mode: a slim strip keeps the native window controls clear of the page. */
 .dragbar { flex: none; height: 32px; -webkit-app-region: drag; }
@@ -52,6 +55,10 @@ button:disabled { cursor: default; opacity: 0.45; }
 .link-btn { background: none; border: 0; padding: 4px 8px; color: var(--mut); font-size: 12.5px; text-align: left; }
 .link-btn:hover { color: var(--tx); }
 .shell[data-nav='side'] .topbar { display: none; }
+/* Web portal (a browser tab): no window controls to clear, so no drag strip and no right gutter. */
+:root[data-host='web'] .dragbar { display: none; }
+:root[data-host='web'] .topbar { padding-right: 16px; }
+:root[data-host='web'] .sidebar { padding-top: 16px; }
 .shell[data-nav='top'] .sidebar, .shell[data-nav='top'] .dragbar { display: none; }
 @media (max-width: 720px) {
   .shell[data-nav] .sidebar, .shell[data-nav] .dragbar { display: none; }
@@ -102,7 +109,7 @@ button.ib .ic { display: block; }
 .alerts-side .bell-count { margin-left: auto; }
 .alerts-pop { position: absolute; z-index: 30; width: 340px; max-width: 90vw; background: var(--pn); border: 1px solid var(--bd); border-radius: 10px; padding: 8px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4); }
 .alerts-top .alerts-pop { top: calc(100% + 8px); right: 0; }
-.alerts-side .alerts-pop { position: fixed; left: 224px; bottom: 56px; }
+.alerts-side .alerts-pop { position: fixed; left: calc(var(--gutter) + 224px); bottom: 56px; }
 .alerts-pop ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .alerts-pop li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); }
 .alerts-pop li .msg { flex: 1; }
@@ -407,7 +414,7 @@ button.primary:disabled { opacity: 0.6; }
 .note-warn { margin: 6px 0 0; color: var(--warn); font-size: 12.5px; }
 .empty-note .primary { margin-top: 10px; }
 
-.drawer-scrim { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.45); display: flex; justify-content: flex-end; }
+.drawer-scrim { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.45); display: flex; justify-content: flex-end; padding-right: var(--gutter); }
 .drawer { width: min(460px, 100vw); height: 100%; background: var(--pn); border-left: 1px solid var(--bd); display: flex; flex-direction: column; box-shadow: -24px 0 64px rgba(0, 0, 0, 0.35); }
 .drawer-head, .drawer-foot { display: flex; align-items: center; gap: 8px; padding: 12px 16px; }
 .drawer-head { border-bottom: 1px solid var(--bd); justify-content: space-between; }
@@ -582,7 +589,7 @@ table.ports td.row-acts button + button { margin-left: 6px; }
 .h-hero .run-grid .row-main .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Crash toast: bottom right, sticky until Restart, Logs or Dismiss. Under drawers and the alerts pop-up (z 30), so Logs covers it. */
-.toasts { position: fixed; right: 16px; bottom: 16px; z-index: 25; display: flex; flex-direction: column; gap: 8px; width: 380px; max-width: calc(100vw - 32px); }
+.toasts { position: fixed; right: calc(var(--gutter) + 16px); bottom: 16px; z-index: 25; display: flex; flex-direction: column; gap: 8px; width: 380px; max-width: calc(100vw - 32px); }
 .toast { background: var(--pn); border: 1px solid var(--bd); border-left: 3px solid var(--warn); border-radius: 10px; padding: 12px 14px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35); }
 .toast-title { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 500; color: var(--tx); }
 .toast-meta { margin: 2px 0 0 16px; color: var(--tx2); font-size: 12.5px; font-variant-numeric: tabular-nums; }

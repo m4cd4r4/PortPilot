@@ -7,7 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **The web portal is the desktop window in a browser tab.** Settings, "Web portal" turns it on and shows the address; "Turn the web portal on when PortPilot starts" keeps it on; "Open in browser" sits in the sidebar and top bar while it is on. The tab runs the same screens on the same handlers as the window, so a start in one shows in the other, and changes Claude makes arrive without a reload. A tab cannot change the window's title bar or tray or turn the portal off, and shows a banner when PortPilot quits.
+- **`npm run agent` serves the new UI.** Everything works except what needs Electron (folder picker, opening folders, profile pictures, live page screenshots, re-running an old version), which says "Needs the desktop app". The classic page is no longer served.
+
+### Changed
+- Starts from a portal tab inside the desktop app are recorded as from the desktop, not `web`, since the desktop process runs them.
+
 ### Fixed
+- Turning the web portal off no longer hangs while a browser tab is open.
 - **A slow start still reaches History.** When `start_app` or `bulk_start` sees no port after ~6 s (npx downloading a package on its first run, a cold build), PortPilot keeps watching the port for 2 minutes and records the run, with its "started by claude" stamp, the moment it opens. The reply now says the app may still be starting (`stillStarting: true`) instead of pointing at a broken command. `stop_app` ends the watch.
 
 ## [5.1.1] - 2026-11-14

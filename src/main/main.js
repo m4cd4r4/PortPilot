@@ -8,7 +8,8 @@ const { readLiveAgent } = require('../core/agentFile');
 
 let mainWindow = null;
 let tray = null;
-let webAgent = null;  // opt-in loopback web agent (Option C), shares this process's configStore
+let webAgent = null;  // opt-in loopback web portal, in this process: same configStore, same handlers
+let ipcRegistry = new Map(); // channel -> ipcMain handler, for the portal (src/main/ipcRegistry.js)
 let mcpServer = null; // supervisor of the shared HTTP MCP server: one process for every Claude session, vs one stdio child per session
 let localhostWatcher = null; // records every localhost dev server into the run history (setting autoTrackLocalhost)
 
@@ -48,6 +49,45 @@ const rendererEntry = () => {
   return built;
 };
 
+/**
+ * Everything main sends the window (config-changed, toast, crash-toast, trigger-scan, ...) also
+ * goes to the web portal's tabs while it is on, so a browser tab is a second copy of the window.
+ * The portal drops the window's own events (window-shown) itself.
+ */
+function mirrorToPortal(webContents) {
+  const sendToWindow = webContents.send.bind(webContents);
+  webContents.send = (channel, ...args) => {
+    sendToWindow(channel, ...args);
+    if (webAgent) { try { webAgent.broadcast(channel, args); } catch (err) { console.error('Portal broadcast failed:', err); } }
+  };
+}
+
+/**
+ * Start the web portal in this process. It calls the same ipcMain handlers the window calls
+ * (ipcRegistry), so apps started from a browser tab and from the window are one set.
+ */
+let portalStarting = null;
+function startPortal() {
+  if (webAgent) return Promise.resolve(webAgent.getInfo());
+  if (portalStarting) return portalStarting;
+  portalStarting = (async () => {
+    const { createAgent, DEFAULT_PORT } = require('../agent/server');
+    const { findAvailablePort } = require('./portScanner');
+    const { createInvoker } = require('./ipcRegistry');
+    // Auto-pick a free port from the default up, so a busy 7317 (e.g. a standalone agent)
+    // doesn't dead-end the switch. The returned info carries the real URL.
+    const port = (await findAvailablePort(DEFAULT_PORT)) || DEFAULT_PORT;
+    let agent = null;
+    const invoke = createInvoker(ipcRegistry, (channel, args) => agent && agent.broadcast(channel, args));
+    // watchConfig false: config-changed reaches the portal through mirrorToPortal, once.
+    agent = createAgent({ configStore, port, invoke, watchConfig: false, surface: 'desktop' });
+    const info = await agent.start();
+    webAgent = agent;
+    return info;
+  })().finally(() => { portalStarting = null; });
+  return portalStarting;
+}
+
 /** Create the main application window */
 function createWindow(configStore) {
   mainWindow = new BrowserWindow({
@@ -67,6 +107,7 @@ function createWindow(configStore) {
   });
 
   if (OVERLAY_TITLE_BAR) installMenuShortcuts(mainWindow);
+  mirrorToPortal(mainWindow.webContents);
   mainWindow.loadFile(rendererEntry());
 
   mainWindow.once('ready-to-show', () => {
@@ -224,6 +265,8 @@ if (!gotTheLock) {
     // Set dark mode for native title bar on Windows
     nativeTheme.themeSource = 'dark';
     if (OVERLAY_TITLE_BAR) Menu.setApplicationMenu(null);
+    // Before any handler registers: the web portal calls them through this registry.
+    ipcRegistry = require('./ipcRegistry').recordHandlers(ipcMain);
 
     // Create window first, then pass it to ConfigStore for file watching
     const window = createWindow(null);
@@ -369,29 +412,24 @@ if (!gotTheLock) {
       }
     });
 
-    // ============ Web Agent (Option C: opt-in browser access) ============
-    // Runs the loopback web agent IN-PROCESS, sharing this configStore and
-    // process table, so apps started from the browser and the desktop are the
-    // same. Off until the user enables it in Settings.
-    ipcMain.handle('agent:status', () => (webAgent ? { running: true, ...webAgent.getInfo() } : { running: false }));
+    // ============ Web portal (opt-in browser access) ============
+    // Runs the loopback portal IN-PROCESS (startPortal): the desktop's own UI in a browser tab,
+    // calling the same handlers. Off until the user turns it on in Settings; the setting
+    // webPortalAtLaunch turns it on at every launch.
+    const portalInfo = () => { const { token, ...rest } = webAgent.getInfo(); return rest; }; // the window never needs the token
+    ipcMain.handle('agent:status', () => (webAgent ? { running: true, ...portalInfo() } : { running: false }));
 
     ipcMain.handle('agent:start', async () => {
       try {
-        if (webAgent) return { success: true, ...webAgent.getInfo() };
-        const { createAgent, DEFAULT_PORT } = require('../agent/server');
-        const { findAvailablePort } = require('./portScanner');
-        // Auto-pick a free port from the default up, so a busy 7317 (e.g. a
-        // standalone agent) doesn't dead-end the toggle. The returned info
-        // carries the real URL, which the renderer shows.
-        const port = (await findAvailablePort(DEFAULT_PORT)) || DEFAULT_PORT;
-        webAgent = createAgent({ configStore, port });
-        const info = await webAgent.start();
-        return { success: true, ...info };
+        await startPortal();
+        return { success: true, running: true, ...portalInfo() };
       } catch (err) {
-        webAgent = null;
         return { success: false, error: err.code === 'EADDRINUSE' ? 'Port in use - set PORTPILOT_AGENT_PORT' : err.message };
       }
     });
+    if (configStore.getSettings().webPortalAtLaunch === true) {
+      startPortal().then((info) => console.log(`Web portal on ${info.url}`)).catch((err) => console.error('Web portal failed to start:', err));
+    }
 
     ipcMain.handle('agent:stop', async () => {
       try {

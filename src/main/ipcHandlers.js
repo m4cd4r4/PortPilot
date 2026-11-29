@@ -423,7 +423,7 @@ async function matchPortsWithOwnership(ports, apps) {
  * @param {Electron.IpcMain} ipcMain
  * @param {ConfigStore} configStore
  */
-function setupIpcHandlers(ipcMain, configStore) {
+function setupIpcHandlers(ipcMain, configStore, { surface = 'desktop' } = {}) { // surface: who a start is stamped with (the standalone portal passes its own)
 
   // ============ Port Operations ============
 
@@ -519,13 +519,13 @@ function setupIpcHandlers(ipcMain, configStore) {
       if (appConfig && appConfig.id) await reserver.release(appConfig.id);
       const result = await startApp(appConfig);
       if (result && result.success && appConfig && appConfig.id) {
-        recordStart(configStore.configPath, appConfig.id, makeStartedBy({ kind: 'human', surface: 'desktop' }),
+        recordStart(configStore.configPath, appConfig.id, makeStartedBy({ kind: 'human', surface }),
           { pid: result.pid, port: expectedPort(appConfig) });
       } else if (result && result.exited && appConfig && appConfig.id) {
         // Dead within the start window (missing module or config, bad command):
         // record it as a run that crashed so the crash toast, Diagnose and Ask
         // Claude work for it, and tell the renderer not to show a bare error.
-        recordStart(configStore.configPath, appConfig.id, makeStartedBy({ kind: 'human', surface: 'desktop' }),
+        recordStart(configStore.configPath, appConfig.id, makeStartedBy({ kind: 'human', surface }),
           { pid: null, port: expectedPort(appConfig) });
         emitCrash({ id: appConfig.id, name: appConfig.name, code: result.exitCode, errorTail: result.errorTail, pid: null, at: Date.now() });
         return { ...result, crashRaised: true };
@@ -766,7 +766,9 @@ function setupIpcHandlers(ipcMain, configStore) {
       const settings = configStore.updateSettings(newSettings);
       // Apply "start on login" to the OS only in the packaged app; in dev the
       // exec path is electron.exe, which would leave a junk startup entry.
-      if (Object.prototype.hasOwnProperty.call(newSettings, 'openAtLogin')) {
+      // process.versions.electron: the standalone portal runs these handlers in plain Node, where
+      // require('electron') is a path string (or starts a binary download), not the API.
+      if (process.versions.electron && Object.prototype.hasOwnProperty.call(newSettings, 'openAtLogin')) {
         const { app } = require('electron');
         if (app.isPackaged) {
           try { app.setLoginItemSettings({ openAtLogin: !!newSettings.openAtLogin }); }
@@ -1164,9 +1166,9 @@ function setupIpcHandlers(ipcMain, configStore) {
     });
   });
 
-  require('./historyIpc').setupHistoryIpc(ipcMain, configStore);
+  require('./historyIpc').setupHistoryIpc(ipcMain, configStore, { surface });
   require('./thumbIpc').setupThumbIpc(ipcMain, configStore);
-  require('./browserIpc').setupBrowserIpc(ipcMain, configStore);
+  require('./browserIpc').setupBrowserIpc(ipcMain, configStore, { surface });
   require('./browserExtraIpc').setupBrowserExtraIpc(ipcMain, configStore);
 }
 

@@ -17,7 +17,11 @@ async function ok(p: Promise<any>): Promise<any> {
   return r;
 }
 
-export function createElectronHost(): Host {
+/**
+ * The window.portpilot host. In the desktop window that object is the preload's; in the web portal
+ * it is src/agent/public/portpilot-web.js, the same surface over HTTP, so one host serves both.
+ */
+export function createElectronHost(kind: 'electron' | 'http' = 'electron'): Host {
   const listeners = new Set<() => void>();
   const crashListeners = new Set<(a: CrashAlert) => void>();
   let wired = false;
@@ -29,8 +33,16 @@ export function createElectronHost(): Host {
     api().on('crash-toast', (a: CrashAlert) => { crashListeners.forEach((l) => l(a)); listeners.forEach((l) => l()); });
   };
 
+  const portalState = (r: any) => ({ running: !!r?.running, url: r?.url });
+
   return {
-    kind: 'electron',
+    kind,
+    async portal() { return portalState(await api().agent.status()); },
+    async setPortal(on) {
+      await ok(on ? api().agent.start() : api().agent.stop());
+      return portalState(await api().agent.status());
+    },
+    async openPortal() { await ok(api().agent.open()); },
     async snapshot(): Promise<Snapshot> {
       const [cfg, groups, proc, scan, br, roots] = await Promise.all([
         api().config.getApps(), api().config.getGroups(), api().process.list(), api().ports.scanWithApps(), api().browsers.list(),

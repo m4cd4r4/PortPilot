@@ -53,7 +53,7 @@ function thumbDataUrl(configPath, run) {
   try { return `data:image/jpeg;base64,${fs.readFileSync(file).toString('base64')}`; } catch { return null; }
 }
 
-function setupHistoryIpc(ipcMain, configStore) {
+function setupHistoryIpc(ipcMain, configStore, { surface = 'desktop' } = {}) {
   const configPath = () => configStore.configPath;
   const rerunning = new Set();
   const restarting = new Set();
@@ -138,7 +138,7 @@ function setupHistoryIpc(ipcMain, configStore) {
       await reserver.release(app.id);
       const started = await startApp(app);
       if (!started || !started.success) return { success: false, error: (started && started.error) || 'The app did not start.' };
-      recordStart(configPath(), app.id, makeStartedBy({ kind: 'human', surface: 'desktop' }), { pid: started.pid, port });
+      recordStart(configPath(), app.id, makeStartedBy({ kind: 'human', surface }), { pid: started.pid, port });
       let up = false;
       for (let i = 0; port && i < START_POLLS && !up; i++) {
         await new Promise((r) => setTimeout(r, START_POLL_MS));
