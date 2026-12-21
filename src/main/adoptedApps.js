@@ -206,7 +206,7 @@ async function stopAdopted(configPath, appId, deps = {}) {
 }
 
 /** Started from the desktop process: its window, or the web portal it serves in-process (F98). */
-const DESKTOP_SURFACES = new Set(['desktop', 'web']);
+const DESKTOP_SURFACES = new Set(['desktop', 'web', 'autofix']);
 function startedByDesktop(entry) {
   return !!entry && !entry.crashed && !!entry.startedBy && DESKTOP_SURFACES.has(entry.startedBy.surface);
 }

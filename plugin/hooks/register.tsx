@@ -45,7 +45,7 @@ import { atom, read, update } from 'claude-code'
 import type { Register, EngineInterface, McpToolName } from 'claude-code'
 import type { ShownCrash } from '../types'
 import {
-  appCrash, crashHeadline, fixPrompt, heartbeat, lastLine, logFileName, pendingRequests, sessionCrashes, sessionFileName, tailLines, TAIL_CHARS,
+  appCrash, crashHeadline, crashNote, createCrashTeller, fixPrompt, heartbeat, lastLine, logFileName, pendingRequests, sessionCrashes, sessionFileName, tailLines, TAIL_CHARS,
   type Crash,
 } from './crash-core.mjs'
 import {
@@ -270,7 +270,30 @@ async function takeNotices($: EngineInterface): Promise<string[]> {
   return taken
 }
 
+// Which of this session's crashes Claude has been told about (in memory; once per channel).
+const teller = createCrashTeller()
+
+/**
+ * Notes for this session's crashed apps that Claude has not been told about on `channel`: with a
+ * PortPilot tool's result ('tool') and with the next prompt ('prompt'). Only crashes of runs this
+ * session started. Fails open: any error tells nothing.
+ */
+async function crashNotes($: EngineInterface, channel: 'tool' | 'prompt'): Promise<Array<{ key: string; text: string }>> {
+  try {
+    const { config, runtime, listeners } = await snapshot($, SHARED_SCAN_MS)
+    if (!config || !listeners) return []
+    const me = await $.session.id()
+    const fresh = teller.take(me, channel, sessionCrashes(config, runtime, listeners, me, await $.clock.now()))
+    const out: Array<{ key: string; text: string }> = []
+    for (const c of fresh) out.push({ key: c.key, text: crashNote(c, await tailFor($, c.id, c.errorTail)) })
+    return out
+  } catch {
+    return []
+  }
+}
+
 async function restart($: EngineInterface, crash: ShownCrash) {
+  teller.mark(await $.session.id(), crash.key)
   const tool = await startTool($)
   if (!tool) {
     $.ui.toast('PortPilot start_app is not connected')
@@ -283,6 +306,7 @@ async function restart($: EngineInterface, crash: ShownCrash) {
 }
 
 async function fixIt($: EngineInterface, crash: Crash & { tail: string }) {
+  teller.mark(await $.session.id(), crash.key)
   await update($, dismissed, (list) => [...list, crash.key])
   await $.prompt.submit({ text: fixPrompt(crash, crash.tail) })
 }
@@ -298,16 +322,22 @@ export const register: Register = (on, options) => {
     return started
   })
 
-  // Tell Claude which browser profiles exist, once per conversation, in the first message's context.
+  // Tell Claude which browser profiles exist, once per conversation, in the first message's context;
+  // and, on the next prompt after a crash of an app this session started, what crashed and its last
+  // output (once per crash: the tool-result path tells it separately).
   on('prompt.context', async ($, e, next) => {
     const ran = await next(e)
     try {
       platform ??= await detectPlatform($)
       dir ??= await configDir($, platform)
       const config = dir ? await readJson<{ browserProfiles?: unknown }>($, `${dir}/portpilot-config.json`) : null
+      const added: Array<{ name: string; text: string }> = []
       const text = browserContextBlock(config)
-      if (!text) return ran
-      return { ...ran, blocks: [...ran.blocks.filter((b) => b.name !== 'portpilotBrowsers'), { name: 'portpilotBrowsers', text }] }
+      if (text) added.push({ name: 'portpilotBrowsers', text })
+      for (const n of await crashNotes($, 'prompt')) added.push({ name: `portpilotCrash_${n.key.replace(/[^A-Za-z0-9_]/g, '_')}`, text: n.text })
+      if (!added.length) return ran
+      const names = new Set(added.map((b) => b.name))
+      return { ...ran, blocks: [...ran.blocks.filter((b) => !names.has(b.name)), ...added] }
     } catch {
       return ran
     }
@@ -335,6 +365,8 @@ export const register: Register = (on, options) => {
         if (snap.config && snap.listeners) await checkObserved($, snap)
       }
       const notices = await takeNotices($)
+      // Any PortPilot tool's result carries the note of a crash this session has not been told about.
+      if (/portpilot/i.test(e.tool)) for (const n of await crashNotes($, 'tool')) notices.push(n.text)
       return notices.length ? { ...ran, context: [...(ran.context ?? []), ...notices] } : ran
     } catch {
       return ran

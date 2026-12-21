@@ -292,7 +292,49 @@ if (!gotTheLock) {
     const { recordCrash, readRuntime, liveSessions } = require('../core/configFile');
     const { pickSession, createCrashHistory, buildCrashAlert } = require('../core/crashAlert');
     const crashHistory = createCrashHistory();
-    onAppCrash(async ({ id, name, code, errorTail, pid = null, at = Date.now() }) => {
+    const autoFix = require('../core/autoFix');
+
+    // Auto-fix 1: an app PortPilot started that crashed after a real run is started again, once.
+    // The same Start the window uses, stamped startedBy.surface 'autofix': a crash of a run that
+    // carries that stamp is never restarted (autoFix.restartDecision), so it is once per streak, and a
+    // Start by the person or Claude writes a new stamp. A run Claude started is never restarted here.
+    const tellFixed = (message) => {
+      mainWindow?.webContents.send('toast', { type: 'success', message });
+      mainWindow?.webContents.send('trigger-scan');
+      if (configStore.getSettings().notifyOnCrash === false) return;
+      try { if (Notification.isSupported()) new Notification({ title: 'PortPilot - fixed', body: message }).show(); } catch { /* the fix log has it */ }
+    };
+    async function restartAfterCrash({ id, name, code, at, startedAt, startedBy }) {
+      try {
+        if (startedBy?.kind === 'claude') return false; // Claude's run: its session is told, PortPilot does not restart it
+        const cfg = configStore.getApp(id);
+        if (!cfg) return false;
+        const decision = autoFix.restartDecision({ crash: { at, startedAt }, startedBy, settings: configStore.getSettings() });
+        if (!decision.restart) return false;
+        const now = Date.now();
+        const result = await require('./ipcHandlers').startFromDesktop(cfg, { surface: autoFix.AUTOFIX_SURFACE });
+        // Dead again on arrival: that start raised its own crash, which is reported on its own.
+        if (result && result.crashRaised) {
+          autoFix.recordFix(configStore.configPath, { kind: 'restart', appId: id, at: now, exitCode: code ?? undefined, detail: `Tried to restart ${name} after it exited${code != null ? ` with code ${code}` : ''}; it stopped again at once.` });
+          return true;
+        }
+        if (!result || !result.success) return false;
+        autoFix.recordFix(configStore.configPath, { kind: 'restart', appId: id, at: now, exitCode: code ?? undefined, detail: `Restarted ${name} after it exited${code != null ? ` with code ${code}` : ''}.` });
+        tellFixed(`Restarted ${name} after a crash`);
+        return true;
+      } catch (err) {
+        console.error('[autoFix] Restart failed:', err);
+        return false;
+      }
+    }
+
+    // Auto-fix 2: a browser profile claimed by a Claude session that has ended is released.
+    const sweepLeases = () => {
+      autoFix.sweepStaleLeases(configStore.configPath, { settings: configStore.getSettings() }).catch((err) => console.error('[autoFix] Lease sweep failed:', err));
+    };
+    setInterval(sweepLeases, 60 * 1000).unref();
+
+    onAppCrash(async ({ id, name, code, errorTail, pid = null, at = Date.now(), startedAt = null }) => {
       // MCP stop_app (and the VS Code extension) kill from another process and
       // delete the sidecar entry once the kill returns: give them a moment, and
       // treat an entry that vanished as a stop, not a crash.
@@ -305,6 +347,8 @@ if (!gotTheLock) {
       const cfg = configStore.getApp(id);
       recordCrash(configStore.configPath, id, code, { errorTail, port: cfg?.preferredPort });
       const count = crashHistory.note(id);
+      // Restarted once: no failure toast, and the port is the running app's, so no reservation either.
+      if (await restartAfterCrash({ id, name, code, at, startedAt, startedBy: entry.startedBy || null })) return;
       if (configStore.getSettings().notifyOnCrash !== false) {
         const body = `${name} exited unexpectedly${code != null ? ` (code ${code})` : ''}.`;
         try {

@@ -75,7 +75,7 @@ export function readConfig(): PortPilotConfig {
 // src/core/{configFile,status}.js into runtime/ at build.
 export interface StartedBy {
   kind: 'human' | 'claude' | 'external';
-  surface: 'desktop' | 'web' | 'vscode' | 'claude-code' | 'mcp';
+  surface: 'desktop' | 'web' | 'vscode' | 'claude-code' | 'mcp' | 'autofix';
   sessionId?: string;
   label?: string;
   at: string;
