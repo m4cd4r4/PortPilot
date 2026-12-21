@@ -17,6 +17,8 @@ const api = require('../core/browserApi');
 const { duplicateProfile } = require('../core/browserDuplicate');
 const { listExtensions } = require('../core/browserExtensions');
 const history = require('../core/browserHistory');
+const cdp = require('../core/browserCdp');
+const { createBrowserLiveThumbs } = require('../core/browserLiveThumbs');
 
 const DESKTOP_SURFACE = 'desktop';
 const DESKTOP_AGENT = 'PortPilot desktop';
@@ -25,14 +27,14 @@ const lower = (s) => String(s).trim().toLowerCase();
 
 // Fields the panel may set. Never userDataDir: that would let a compromised renderer point a
 // profile at any folder on disk.
-const EDITABLE = ['port', 'browser', 'mode', 'url', 'note', 'purpose', 'sites', 'accounts', 'window'];
+const EDITABLE = ['port', 'browser', 'mode', 'url', 'note', 'purpose', 'sites', 'accounts', 'window', 'pictures'];
 const pick = (src, keys) => Object.fromEntries(keys.filter((k) => src && src[k] !== undefined).map((k) => [k, src[k]]));
 
 const isPlainName = (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= 200;
 
 // Codes the panel may show as they are. Anything else (a Node errno such as EPERM, say) becomes INTERNAL.
 const KNOWN_CODES = new Set([
-  'BAD_ACCOUNTS', 'BAD_ARGS', 'BAD_BROWSER', 'BAD_DIR', 'BAD_MODE', 'BAD_NAME', 'BAD_POOL', 'BAD_PORT', 'BAD_PURPOSE', 'BAD_SITES', 'BAD_URL', 'BAD_WINDOW', 'BROWSER_NOT_FOUND',
+  'BAD_ACCOUNTS', 'BAD_ARGS', 'BAD_BROWSER', 'BAD_DIR', 'BAD_MODE', 'BAD_NAME', 'BAD_PICTURES', 'BAD_POOL', 'BAD_PORT', 'BAD_PURPOSE', 'BAD_SITES', 'BAD_URL', 'BAD_WINDOW', 'BROWSER_NOT_FOUND',
   'BUSY', 'CAPTURE_FAILED', 'COPY_FAILED', 'DUPLICATE_DIR', 'DUPLICATE_NAME', 'DUPLICATE_PORT', 'IN_USE', 'LAUNCH_FAILED', 'NOT_FOUND', 'NOT_OURS', 'NOT_RUNNING', 'NOT_VERIFIED',
   'PORT_HELD', 'PROFILE_RUNNING', 'SOURCE_RUNNING', 'START_TIMEOUT', 'STOP_FAILED',
 ]);
@@ -222,6 +224,33 @@ function setupBrowserIpc(ipcMain, configStore, injected = {}) {
     const p = profiles.getProfile(configPath(), name);
     return { success: true, extensions: listExtensions(profiles.userDataDirFor(configPath(), p)) };
   }));
+
+  // Live pictures for the home wall (src/core/browserLiveThumbs.js). Memory only; captured only while a
+  // surface keeps asking for the index, so a hidden PortPilot attaches to no browser.
+  const liveMs = Number(process.env.PORTPILOT_LIVE_THUMB_MS);
+  const live = injected.live || createBrowserLiveThumbs({
+    listProfiles: async () => profiles.listProfiles(configPath()),
+    status: async (stored) => (await run.allStatus(configPath(), stored, runDeps())).rows,
+    frontTab: (port) => cdp.frontTab(port),
+    capture: (ws) => cdp.captureTab(ws),
+    ...(liveMs >= 1000 ? { intervalMs: liveMs, demandMs: Math.max(liveMs * 2, 3000) } : {}),
+  });
+
+  /** name -> { key, at, title, host, tabId } | { off: true, why }. Asking keeps the pictures coming. */
+  ipcMain.handle('browser:live:index', guarded(() => ({ success: true, byProfile: live.index() })));
+
+  /** keys -> data URLs; a key that has been replaced is missing from the answer. */
+  ipcMain.handle('browser:live:get', guarded((keys) => ({ success: true, thumbs: live.get(keys) })));
+
+  lives.add(live);
+  return { live };
 }
 
-module.exports = { setupBrowserIpc };
+const lives = new Set();
+
+/** The desktop window went out of sight: stop capturing now. A portal tab still polling starts it again. */
+function hideLive() {
+  for (const l of lives) l.hide();
+}
+
+module.exports = { setupBrowserIpc, hideLive };

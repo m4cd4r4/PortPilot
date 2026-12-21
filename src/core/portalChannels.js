@@ -45,6 +45,7 @@
       artIndex: 'browser:art:index', artGet: 'browser:art:get', artRefresh: 'browser:art:refresh',
       artChoose: 'browser:art:choose', artClear: 'browser:art:clear', signIns: 'browser:health',
       signInSetup: 'browser:signInSetup', release: 'browser:release', show: 'browser:show',
+      liveIndex: 'browser:live:index', liveGet: 'browser:live:get',
     },
     health: { check: 'health:check' },
     net: { shareInfo: 'net:shareInfo' },

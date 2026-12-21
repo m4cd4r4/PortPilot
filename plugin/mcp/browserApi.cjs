@@ -866,7 +866,10 @@ var require_browserProfiles = __commonJS({
       const sites = cleanSites(f.sites);
       const accounts = cleanAccounts(f.accounts);
       const win = cleanWindow(f.window);
+      const pictures = f.pictures == null || f.pictures === "" ? "" : lower2(f.pictures);
+      if (pictures && pictures !== "on" && pictures !== "off") throw new ProfileError("BAD_PICTURES", 'pictures must be "on" or "off"');
       const out = { name, port, browser, mode, url, note };
+      if (pictures) out.pictures = pictures;
       if (purpose) out.purpose = purpose;
       if (sites.length) out.sites = sites;
       if (accounts.length) out.accounts = accounts;
@@ -1176,7 +1179,31 @@ var require_browserCdp = __commonJS({
         return null;
       }
     }
-    module2.exports = { version, pageTabs, openTab, SETUP_PAGES, openSetupPage, withBrowserSession, withSocket, closeBrowser, parkOffscreen, getWindowBounds, setWindowBounds, bringToFront, showBrowser };
+    async function frontTab(port) {
+      const list = await getJson(port, "/json");
+      const tab = (Array.isArray(list) ? list : []).find((t) => t.type === "page" && t.webSocketDebuggerUrl);
+      return tab ? { id: tab.id, title: tab.title || "", url: tab.url || "", ws: tab.webSocketDebuggerUrl } : null;
+    }
+    var SHOT_WIDTH = 480;
+    async function captureTab(ws, { width = SHOT_WIDTH, quality = 60 } = {}) {
+      try {
+        return await withSocket(ws, async (send) => {
+          const m = await send("Page.getLayoutMetrics");
+          const vp = m.cssVisualViewport || m.visualViewport || {};
+          const w = vp.clientWidth || 1280;
+          const h = vp.clientHeight || 800;
+          const r = await send("Page.captureScreenshot", {
+            format: "jpeg",
+            quality,
+            clip: { x: vp.pageX || 0, y: vp.pageY || 0, width: w, height: h, scale: Math.min(1, width / w) }
+          });
+          return r && typeof r.data === "string" && r.data ? r.data : null;
+        });
+      } catch {
+        return null;
+      }
+    }
+    module2.exports = { version, pageTabs, openTab, SETUP_PAGES, openSetupPage, withBrowserSession, withSocket, closeBrowser, parkOffscreen, getWindowBounds, setWindowBounds, bringToFront, showBrowser, frontTab, captureTab };
   }
 });
 

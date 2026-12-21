@@ -35,12 +35,27 @@ async function setup() {
 (async () => {
   console.log('\n=== browser ipc ===\n');
 
-  await t('registers exactly the eleven channels', async () => {
+  await t('registers exactly the thirteen channels', async () => {
     const { handlers } = await setup();
     assert.deepStrictEqual([...handlers.keys()].sort(), [
-      'browser:captureWindow', 'browser:duplicate', 'browser:extensions', 'browser:history', 'browser:list', 'browser:remove',
+      'browser:captureWindow', 'browser:duplicate', 'browser:extensions', 'browser:history', 'browser:list',
+      'browser:live:get', 'browser:live:index', 'browser:remove',
       'browser:reopen', 'browser:save', 'browser:setMode', 'browser:start', 'browser:stop',
     ]);
+  });
+
+  await t('live pictures: index and get answer from memory; save takes the pictures switch', async () => {
+    const { call, cfg } = await setup();
+    const idx = await call('browser:live:index');
+    assert.strictEqual(idx.success, true);
+    assert.deepStrictEqual(idx.byProfile, {}, 'a stopped profile has no picture');
+    assert.deepStrictEqual(await call('browser:live:get', ['blive-shop-1', 'x']), { success: true, thumbs: {} });
+    const saved = await call('browser:save', 'shop', { pictures: 'off' });
+    assert.strictEqual(saved.success, true);
+    assert.strictEqual(bp.getProfile(cfg, 'shop').pictures, 'off');
+    const bad = await call('browser:save', 'shop', { pictures: 'sometimes' });
+    assert.strictEqual(bad.code, 'BAD_PICTURES');
+    require('../src/main/browserIpc').hideLive();
   });
 
   await t('list returns the profiles, the installed browsers and no warnings when the port is free', async () => {
