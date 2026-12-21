@@ -13,6 +13,67 @@ const { createRunner, findClaude } = require('./diagnoseRunner');
 const { makeStartedBy, shortSession, expectedPort } = require('../core/status');
 const { isOwnBinding, cmdNamesPath, cmdNamesFolder, cmdNamesSibling } = require('../core/selfGuard');
 const { folderToOpen } = require('../core/openFolder');
+const autoFix = require('../core/autoFix');
+const { listFixes } = autoFix;
+const net = require('net');
+
+/** Does anything accept a connection on this port on loopback? A cheap test before a full port scan. */
+function loopbackListening(port, timeoutMs = 400) {
+  const tryHost = (host) => new Promise((resolve) => {
+    const s = net.connect({ port, host });
+    const done = (v) => { s.destroy(); resolve(v); };
+    s.setTimeout(timeoutMs, () => done(false));
+    s.once('connect', () => done(true));
+    s.once('error', () => done(false));
+  });
+  return Promise.all([tryHost('127.0.0.1'), tryHost('::1')]).then(([a, b]) => a || b);
+}
+
+// Starts of one app run one at a time (a second Start waits for the first), so a Start can never
+// end the process an earlier Start of the same app just made.
+const startQueue = autoFix.createKeyedQueue();
+
+// The Start the window uses, set by setupIpcHandlers; main.js calls it for the auto-restart.
+let startAs = null;
+/** Start an app exactly as the window's Start does, stamped with `surface` (the auto-restart: 'autofix'). */
+function startFromDesktop(appConfig, { surface } = {}) {
+  if (!startAs) return Promise.resolve({ success: false, error: 'Start is not set up yet' });
+  return startAs(appConfig, surface);
+}
+
+/**
+ * Desktop Start, step one: when the app's port is held by a leftover copy of the user's own app
+ * (its command line carries the exact script path the app's command runs), end that copy and wait
+ * for the port to free; the Start then goes ahead. Anything else holding the port (another program,
+ * another folder, a nested script, PortPilot itself, a Claude session's live run, a command line
+ * that proves nothing) is left exactly as it is: Start behaves as it always did. The decision is
+ * autoFix.clearLeftoverCopy; this only supplies the machine. Never throws.
+ */
+async function clearLeftoverCopy(configStore, appConfig) {
+  try {
+    const port = appConfig && expectedPort(appConfig);
+    if (!port) return false;
+    const configPath = configStore.configPath;
+    const result = await autoFix.clearLeftoverCopy(configPath, appConfig, port, {
+      settings: configStore.getSettings(),
+      isRunning: (id) => getRunningApps().some((a) => a.id === id && a.running),
+      runtimeEntry: (id) => readRuntime(configPath).apps[id] || null,
+      liveSessionIds: () => require('../core/browserLease').liveSessionIds(configPath),
+      listening: loopbackListening,
+      holders: async (p) => autoFix.holdersOf(await checkPort(p)),
+      kill: killProcess,
+      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+      platform: process.platform,
+    });
+    if (result.killed.length) {
+      try { recordPortKilled(configPath, port); } catch { /* the run history is a record, not a gate */ }
+    }
+    return result.freed;
+  } catch (err) {
+    console.error('[autoFix] Leftover check failed:', err.message);
+    return false;
+  }
+}
 
 // Read the Peacock window colour from a worktree's .vscode/settings.json so a
 // detected branch can be coloured to match its VS Code window. settings.json is
@@ -513,28 +574,38 @@ function setupIpcHandlers(ipcMain, configStore, { surface = 'desktop' } = {}) { 
   });
 
   /** Start an app */
-  ipcMain.handle('process:start', async (_, appConfig) => {
-    try {
-      // Release our port reservation first so the real app can bind it.
-      if (appConfig && appConfig.id) await reserver.release(appConfig.id);
-      const result = await startApp(appConfig);
-      if (result && result.success && appConfig && appConfig.id) {
-        recordStart(configStore.configPath, appConfig.id, makeStartedBy({ kind: 'human', surface }),
-          { pid: result.pid, port: expectedPort(appConfig) });
-      } else if (result && result.exited && appConfig && appConfig.id) {
-        // Dead within the start window (missing module or config, bad command):
-        // record it as a run that crashed so the crash toast, Diagnose and Ask
-        // Claude work for it, and tell the renderer not to show a bare error.
-        recordStart(configStore.configPath, appConfig.id, makeStartedBy({ kind: 'human', surface }),
-          { pid: null, port: expectedPort(appConfig) });
-        emitCrash({ id: appConfig.id, name: appConfig.name, code: result.exitCode, errorTail: result.errorTail, pid: null, at: Date.now() });
-        return { ...result, crashRaised: true };
+  // startSurface: who the start is stamped with. The window and the portal use `surface`; the
+  // auto-restart after a crash passes 'autofix' (startFromDesktop), which is what stops a second restart.
+  const desktopStart = (appConfig, startSurface = surface) => {
+    const run = async () => {
+      try {
+        // Release our port reservation first so the real app can bind it.
+        if (appConfig && appConfig.id) await reserver.release(appConfig.id);
+        // A leftover copy of this very app on its port is ended first (setting autoFix); anything else holding it is left alone.
+        await clearLeftoverCopy(configStore, appConfig);
+        const result = await startApp(appConfig);
+        if (result && result.success && appConfig && appConfig.id) {
+          recordStart(configStore.configPath, appConfig.id, makeStartedBy({ kind: 'human', surface: startSurface }),
+            { pid: result.pid, port: expectedPort(appConfig) });
+        } else if (result && result.exited && appConfig && appConfig.id) {
+          // Dead within the start window (missing module or config, bad command):
+          // record it as a run that crashed so the crash toast, Diagnose and Ask
+          // Claude work for it, and tell the renderer not to show a bare error.
+          recordStart(configStore.configPath, appConfig.id, makeStartedBy({ kind: 'human', surface: startSurface }),
+            { pid: null, port: expectedPort(appConfig) });
+          emitCrash({ id: appConfig.id, name: appConfig.name, code: result.exitCode, errorTail: result.errorTail, pid: null, at: Date.now() });
+          return { ...result, crashRaised: true };
+        }
+        return result;
+      } catch (error) {
+        return { success: false, error: error.message };
       }
-      return result;
-    } catch (error) {
-      return { success: false, error: error.message };
-    }
-  });
+    };
+    // One Start of an app at a time: a second one waits, then finds the first one's process running.
+    return appConfig && appConfig.id ? startQueue.run(appConfig.id, run) : run();
+  };
+  startAs = desktopStart;
+  ipcMain.handle('process:start', async (_, appConfig) => desktopStart(appConfig));
 
   /** Stop an app */
   ipcMain.handle('process:stop', async (_, appId) => {
@@ -571,6 +642,15 @@ function setupIpcHandlers(ipcMain, configStore, { surface = 'desktop' } = {}) { 
       if (!app) return { success: false, error: 'App not found' };
       await reserver.release(appId);
       return { success: true };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  /** What PortPilot fixed by itself in the last 24 h, newest first (restarts, released leases, ended leftovers). */
+  ipcMain.handle('fixes:list', async () => {
+    try {
+      return { success: true, fixes: listFixes(configStore.configPath) };
     } catch (error) {
       return { success: false, error: error.message };
     }
@@ -1172,4 +1252,4 @@ function setupIpcHandlers(ipcMain, configStore, { surface = 'desktop' } = {}) { 
   require('./browserExtraIpc').setupBrowserExtraIpc(ipcMain, configStore);
 }
 
-module.exports = { setupIpcHandlers, matchPortsToApps, matchPortsWithOwnership, ownershipSuspects, getProcessDetails, detectWorktrees, detectStaleWorktrees };
+module.exports = { setupIpcHandlers, startFromDesktop, matchPortsToApps, matchPortsWithOwnership, ownershipSuspects, getProcessDetails, detectWorktrees, detectStaleWorktrees };

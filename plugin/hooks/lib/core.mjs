@@ -186,7 +186,7 @@ var require_status = __commonJS({
         return "other";
       }
       const PROVENANCE_KINDS = ["human", "claude", "external"];
-      const SURFACES = ["desktop", "web", "vscode", "claude-code", "mcp"];
+      const SURFACES = ["desktop", "web", "vscode", "claude-code", "mcp", "autofix"];
       const CLAUDE_GLYPH2 = "\u2726";
       function makeStartedBy(fields) {
         const f = fields || {};
@@ -216,6 +216,7 @@ var require_status = __commonJS({
         }
         const when = s.at ? ` at ${s.at}` : "";
         if (s.kind === "human") {
+          if (s.surface === "autofix") return { kind: "human", word: "you", glyph: "", title: `Restarted by PortPilot after a crash${when}` };
           return { kind: "human", word: "you", glyph: "", title: `Started by you from ${s.surface}${when}` };
         }
         const short = shortSession(s.sessionId);

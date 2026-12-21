@@ -47,6 +47,8 @@
       signInSetup: 'browser:signInSetup', release: 'browser:release', show: 'browser:show',
       liveIndex: 'browser:live:index', liveGet: 'browser:live:get',
     },
+    // What PortPilot fixed by itself (restarts, released leases, ended leftover copies).
+    fixes: { list: 'fixes:list' },
     health: { check: 'health:check' },
     net: { shareInfo: 'net:shareInfo' },
     // crash.askClaude(appId, sessionId) sends one object, { appId, sessionId } (see OBJECT_ARGS).

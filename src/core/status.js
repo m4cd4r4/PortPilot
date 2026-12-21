@@ -143,7 +143,8 @@
   //                             word is the assistant's own name when startedBy.label names one)
   //   external -> "external"     (found running, not started by PortPilot)
   const PROVENANCE_KINDS = ['human', 'claude', 'external'];
-  const SURFACES = ['desktop', 'web', 'vscode', 'claude-code', 'mcp'];
+  // 'autofix': the desktop's own restart of an app that crashed (src/core/autoFix.js); never restarted again.
+  const SURFACES = ['desktop', 'web', 'vscode', 'claude-code', 'mcp', 'autofix'];
   const CLAUDE_GLYPH = '✦';
 
   /** Build a validated startedBy record. Throws on an unknown kind or surface. */
@@ -185,6 +186,7 @@
     }
     const when = s.at ? ` at ${s.at}` : '';
     if (s.kind === 'human') {
+      if (s.surface === 'autofix') return { kind: 'human', word: 'you', glyph: '', title: `Restarted by PortPilot after a crash${when}` };
       return { kind: 'human', word: 'you', glyph: '', title: `Started by you from ${s.surface}${when}` };
     }
     const short = shortSession(s.sessionId);

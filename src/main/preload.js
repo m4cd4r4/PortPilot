@@ -106,6 +106,11 @@ contextBridge.exposeInMainWorld('portpilot', {
     liveGet: (keys) => ipcRenderer.invoke('browser:live:get', keys)
   },
 
+  // What PortPilot fixed by itself (restarts, released leases, ended leftover copies)
+  fixes: {
+    list: () => ipcRenderer.invoke('fixes:list')
+  },
+
   // Health probe
   health: {
     check: (appId, port) => ipcRenderer.invoke('health:check', appId, port)

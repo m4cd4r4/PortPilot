@@ -11,7 +11,7 @@ export interface AppFields {
 /** The keys of config.settings the Settings screen edits (src/main/configStore.js defaultConfig). */
 export interface Settings {
   autoScan?: boolean; scanInterval?: number; closeToTray?: boolean; stopAppsOnQuit?: boolean; openAtLogin?: boolean;
-  autoResizeWindow?: boolean; notifyOnCrash?: boolean; autoTrackLocalhost?: boolean; autoRegister?: boolean; openDevTools?: boolean;
+  autoResizeWindow?: boolean; notifyOnCrash?: boolean; autoFix?: boolean; autoTrackLocalhost?: boolean; autoRegister?: boolean; openDevTools?: boolean;
   historySnapshots?: boolean; historyMaxRuns?: number; historyMaxMB?: number; rowPreviews?: boolean;
   /** Turn the web portal on at every launch of the desktop app. */
   webPortalAtLaunch?: boolean;

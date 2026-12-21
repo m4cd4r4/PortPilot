@@ -138,7 +138,7 @@ async function startApp(appConfig) {
             // Tail taken at exit: stderr, else stdout (many dev servers print
             // their fatal error there).
             const errorTail = tail(2000) || null;
-            emitCrash({ id, name, code, errorTail, pid: processInfo.pid, at: Date.now() });
+            emitCrash({ id, name, code, errorTail, pid: processInfo.pid, at: Date.now(), startedAt: processInfo.startTime.getTime() });
           }
         }
       });

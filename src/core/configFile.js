@@ -455,7 +455,7 @@ function pruneStale(configPath, { listening, now = Date.now(), bootAt = null } =
   return dropped;
 }
 // The surfaces that start apps from the desktop process (adoptedApps.startedByDesktop).
-const DESKTOP_SURFACES = new Set(['desktop', 'web']);
+const DESKTOP_SURFACES = new Set(['desktop', 'web', 'autofix']);
 
 /**
  * Kill (by port) ended whatever listened on `port`: every start recorded on that port is a stop,
