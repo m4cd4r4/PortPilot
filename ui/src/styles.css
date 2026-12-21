@@ -631,6 +631,16 @@ table.ports td.row-acts button + button { margin-left: 6px; }
   transition: box-shadow var(--t-srf);
 }
 [data-theme='night'] .h-hero .run-grid .run-row:hover { box-shadow: 0 0 0 1px hsl(var(--ah) 85% 64% / 0.55), 0 6px 28px 0 hsl(var(--ah) 85% 64% / 0.5); }
+/* Colour as reward: hover is a white 20% border; the accent is kept for running, selected, primary, the focus ring and links. */
+[data-theme='night'] :is(
+  button.ib:hover:not(:disabled), button.tile:hover, .h2-act:hover, .h-hero .chip:hover, .row-actions button:hover,
+  .th-wrap:hover .th, .acts button:hover:not(:disabled), .lease button:hover:not(:disabled), .signin-setup button:hover:not(:disabled),
+  .drawer button:hover:not(:disabled), .menu button:hover, .set-group > button:hover:not(:disabled), .toolbar-end > button:hover:not(:disabled),
+  .row-acts button:hover:not(:disabled), .groups-panel button:hover:not(:disabled), .show-all button:hover, .scene header button:hover:not(:disabled),
+  .toast-actions button:hover
+):not(.primary):not(.on) { border-color: rgba(255, 255, 255, 0.2); }
+[data-theme='night'] :is(.card:hover, .card:focus-within):not(:has([data-lease])) { border-color: rgba(255, 255, 255, 0.2); }
+[data-theme='night'] .h2-main:hover .nm { color: #fff; }
 @media (prefers-reduced-motion: reduce) {
   [data-theme='night'] *, [data-theme='night'] *::before, [data-theme='night'] *::after { transition: none !important; }
 }
