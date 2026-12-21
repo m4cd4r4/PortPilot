@@ -177,6 +177,10 @@ async function main() {
     await win.click('role=button[name="Light"]');
     check('the theme applies at once', (await win.evaluate(() => document.documentElement.dataset.theme)) === 'light');
     check('and is remembered', (await win.evaluate(() => localStorage.getItem('portpilot-ui-theme'))) === 'light');
+    await win.click('role=button[name="Night"]');
+    check('Night is a theme of its own, remembered', (await win.evaluate(() => document.documentElement.dataset.theme + '|' + localStorage.getItem('portpilot-ui-theme'))) === 'night|night');
+    check('Night paints the violet-tinted ground', (await win.evaluate(() => getComputedStyle(document.body).backgroundColor)) === 'rgb(15, 14, 19)');
+    await win.click('role=button[name="Light"]');
     await win.click('role=button[name="Top bar"]');
     check('Top bar moves the tabs to the top', (await win.evaluate(() => document.querySelector('.shell').dataset.nav)) === 'top');
     await win.click('role=button[name="Coral"]');

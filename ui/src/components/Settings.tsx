@@ -31,19 +31,21 @@ const TOGGLES: Array<{ title: string; rows: Array<{ key: BoolKey; label: string;
 
 const NAVS: Array<{ v: Nav; l: string }> = [{ v: 'side', l: 'Sidebar' }, { v: 'top', l: 'Top bar' }];
 
-const THEMES = [{ v: 'dark', l: 'Dark' }, { v: 'light', l: 'Light' }, { v: 'system', l: 'System' }];
+/** Night is a dark variant (white-ladder neutrals, glass overlays); Dark stays one click away. */
+const THEMES = [{ v: 'dark', l: 'Dark' }, { v: 'night', l: 'Night' }, { v: 'light', l: 'Light' }, { v: 'system', l: 'System' }];
+const KNOWN = new Set(['dark', 'night', 'light']);
 
 const THEME_KEY = 'portpilot-ui-theme';
 
 /** The view keeps its own theme choice. */
 export function applyTheme(theme: string | null) {
   const root = document.documentElement;
-  if (theme === 'dark' || theme === 'light') root.dataset.theme = theme;
+  if (theme && KNOWN.has(theme)) root.dataset.theme = theme;
   else delete root.dataset.theme;
 }
 
 export function loadTheme(): string {
-  try { const v = localStorage.getItem(THEME_KEY); if (v === 'dark' || v === 'light') return v; } catch { /* storage can be unavailable */ }
+  try { const v = localStorage.getItem(THEME_KEY); if (v && KNOWN.has(v)) return v; } catch { /* storage can be unavailable */ }
   return 'system';
 }
 
