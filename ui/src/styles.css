@@ -14,8 +14,20 @@
   --tx: #15181b; --tx2: #586068; --mut: #6d757c;
   --ok: #1f7a45; --acc: hsl(var(--ah) 75% 36%); --onacc: #ffffff; --warn: #8a5a05; --warn-bg: rgba(169, 106, 10, 0.12);
 }
+/* Night: a dark variant. One white ladder (90 / 75 / 50 / 10, 6 and 4 for fills) over a violet-tinted near-black.
+   --bg, --side and --pn stay solid: the title bar probes them and sticky headers paint over rows. */
+:root[data-theme='night'] {
+  color-scheme: dark;
+  --bg: #0f0e13; --side: #0b0a0e; --pn: #15141a;
+  --pn2: rgba(255, 255, 255, 0.06); --hov: rgba(255, 255, 255, 0.04); --bd: rgba(255, 255, 255, 0.1);
+  --tx: rgba(255, 255, 255, 0.9); --tx2: rgba(255, 255, 255, 0.75); --mut: rgba(255, 255, 255, 0.5);
+  --onacc: #0f0e13;
+  --glass: linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.01)), rgba(21, 20, 26, 0.82);
+  --t-ctl: 150ms cubic-bezier(0, 0, 0.2, 1);
+  --t-srf: 200ms ease-in-out;
+}
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme='dark']):not([data-theme='light']) {
+  :root:not([data-theme='dark']):not([data-theme='light']):not([data-theme='night']) {
     color-scheme: light;
     --bg: #fbfbfa; --side: #f3f4f4; --pn: #ffffff; --pn2: #eef0f0; --bd: #e0e3e4;
     --tx: #15181b; --tx2: #586068; --mut: #6d757c;
@@ -597,3 +609,38 @@ table.ports td.row-acts button + button { margin-left: 6px; }
 .toast-actions { display: flex; gap: 8px; margin-top: 10px; }
 .toast-actions button:not(.primary) { background: none; border: 1px solid var(--bd); border-radius: 8px; padding: 6px 12px; color: var(--tx); }
 .toast-actions button:not(.primary):hover { border-color: var(--acc); }
+
+/* Night only. Glass on overlays (never rows or cards: blur over 500 rows costs frames in Electron). */
+[data-theme='night'] .alerts-pop, [data-theme='night'] .palette, [data-theme='night'] .menu {
+  background: var(--glass); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+/* Hover fills come from the ladder: 4% for a row under the pointer, 6% for selected. */
+[data-theme='night'] .cards.rows .card:hover, [data-theme='night'] table.ports tbody tr:hover,
+[data-theme='night'] .scene:hover, [data-theme='night'] .snav button:hover:not(.on) { background: var(--hov); }
+/* Two timings: 150ms decelerate for controls, 200ms ease-in-out for rows, panels and borders. */
+[data-theme='night'] :is(button, .icon, .ib, .bell, .chip, .link, .link-btn, .h2-act, .seg button, .snav button) {
+  transition: color var(--t-ctl), background-color var(--t-ctl), border-color var(--t-ctl), box-shadow var(--t-ctl), opacity var(--t-ctl);
+}
+[data-theme='night'] :is(.card, .h2-row, .scene, table.ports tbody tr, .tile, .th, .drawer, .filter, .cmd) {
+  transition: background-color var(--t-srf), border-color var(--t-srf), box-shadow var(--t-srf);
+}
+/* Running cards on Home glow in the accent hue (built from --ah, so the picker still drives it). Home lists only running apps here. */
+[data-theme='night'] .h-hero .run-grid .run-row {
+  box-shadow: 0 0 0 1px hsl(var(--ah) 85% 64% / 0.35), 0 4px 22px -2px hsl(var(--ah) 85% 64% / 0.4);
+  transition: box-shadow var(--t-srf);
+}
+[data-theme='night'] .h-hero .run-grid .run-row:hover { box-shadow: 0 0 0 1px hsl(var(--ah) 85% 64% / 0.55), 0 6px 28px 0 hsl(var(--ah) 85% 64% / 0.5); }
+/* Colour as reward: hover is a white 20% border; the accent is kept for running, selected, primary, the focus ring and links. */
+[data-theme='night'] :is(
+  button.ib:hover:not(:disabled), button.tile:hover, .h2-act:hover, .h-hero .chip:hover, .row-actions button:hover,
+  .th-wrap:hover .th, .acts button:hover:not(:disabled), .lease button:hover:not(:disabled), .signin-setup button:hover:not(:disabled),
+  .drawer button:hover:not(:disabled), .menu button:hover, .set-group > button:hover:not(:disabled), .toolbar-end > button:hover:not(:disabled),
+  .row-acts button:hover:not(:disabled), .groups-panel button:hover:not(:disabled), .show-all button:hover, .scene header button:hover:not(:disabled),
+  .toast-actions button:hover
+):not(.primary):not(.on) { border-color: rgba(255, 255, 255, 0.2); }
+[data-theme='night'] :is(.card:hover, .card:focus-within):not(:has([data-lease])) { border-color: rgba(255, 255, 255, 0.2); }
+[data-theme='night'] .h2-main:hover .nm { color: #fff; }
+@media (prefers-reduced-motion: reduce) {
+  [data-theme='night'] *, [data-theme='night'] *::before, [data-theme='night'] *::after { transition: none !important; }
+}
