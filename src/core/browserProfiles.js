@@ -152,7 +152,7 @@ function cleanWindow(value) {
 
 /**
  * Validate and normalise profile fields against the profiles that already exist.
- * @param {object} fields  { name, port, browser?, mode?, url?, note?, purpose?, sites?, window?, userDataDir? }
+ * @param {object} fields  { name, port, browser?, mode?, url?, note?, purpose?, sites?, window?, pictures?, userDataDir? }
  * @param {object[]} others profiles to stay unique against (exclude the one being edited)
  * @returns {object} the clean profile; throws ProfileError(code) otherwise
  */
@@ -189,8 +189,12 @@ function validateProfile(fields, others = []) {
   const sites = cleanSites(f.sites);
   const accounts = cleanAccounts(f.accounts);
   const win = cleanWindow(f.window);
+  // Live pictures on the home wall: 'on' / 'off' by choice; no value = decided by browserLiveThumbs.
+  const pictures = f.pictures == null || f.pictures === '' ? '' : lower(f.pictures);
+  if (pictures && pictures !== 'on' && pictures !== 'off') throw new ProfileError('BAD_PICTURES', 'pictures must be "on" or "off"');
 
   const out = { name, port, browser, mode, url, note };
+  if (pictures) out.pictures = pictures;
   if (purpose) out.purpose = purpose;
   if (sites.length) out.sites = sites;
   if (accounts.length) out.accounts = accounts;

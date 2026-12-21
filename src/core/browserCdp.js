@@ -231,4 +231,38 @@ async function showBrowser(port, url) {
   }
 }
 
-module.exports = { version, pageTabs, openTab, SETUP_PAGES, openSetupPage, withBrowserSession, withSocket, closeBrowser, parkOffscreen, getWindowBounds, setWindowBounds, bringToFront, showBrowser };
+/**
+ * The tab the browser shows in front: the first page target, which Chromium lists most recently
+ * activated first. { id, title, url, ws } or null when CDP does not answer or no page is open.
+ */
+async function frontTab(port) {
+  const list = await getJson(port, '/json');
+  const tab = (Array.isArray(list) ? list : []).find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+  return tab ? { id: tab.id, title: tab.title || '', url: tab.url || '', ws: tab.webSocketDebuggerUrl } : null;
+}
+
+const SHOT_WIDTH = 480;
+
+/**
+ * A JPEG of what a page shows (its visible viewport, scaled down to `width` CSS px), as base64.
+ * Read only: nothing is evaluated in the page and nothing is written anywhere. Null on failure.
+ */
+async function captureTab(ws, { width = SHOT_WIDTH, quality = 60 } = {}) {
+  try {
+    return await withSocket(ws, async (send) => {
+      const m = await send('Page.getLayoutMetrics');
+      const vp = m.cssVisualViewport || m.visualViewport || {};
+      const w = vp.clientWidth || 1280;
+      const h = vp.clientHeight || 800;
+      const r = await send('Page.captureScreenshot', {
+        format: 'jpeg', quality,
+        clip: { x: vp.pageX || 0, y: vp.pageY || 0, width: w, height: h, scale: Math.min(1, width / w) },
+      });
+      return r && typeof r.data === 'string' && r.data ? r.data : null;
+    });
+  } catch {
+    return null;
+  }
+}
+
+module.exports = { version, pageTabs, openTab, SETUP_PAGES, openSetupPage, withBrowserSession, withSocket, closeBrowser, parkOffscreen, getWindowBounds, setWindowBounds, bringToFront, showBrowser, frontTab, captureTab };

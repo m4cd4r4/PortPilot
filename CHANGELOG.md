@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Live pictures of running browser profiles (groundwork for the new home).** While a PortPilot window or portal tab is in sight and asking, the front tab of each running profile PortPilot started is pictured every 30 s and kept in memory only; nothing is written to disk and a hidden PortPilot takes none. Profiles that look sensitive (Stripe, Gmail, WhatsApp, a bank) are off by default, a profile's new `pictures` setting turns them on or off, and a front tab on a mail, chat, payment or banking site is never pictured. New channels `browsers.liveIndex` and `browsers.liveGet`; no screen shows them yet.
 - **The web portal is the desktop window in a browser tab.** Settings, "Web portal" turns it on and shows the address; "Turn the web portal on when PortPilot starts" keeps it on; "Open in browser" sits in the sidebar and top bar while it is on. The tab runs the same screens on the same handlers as the window, so a start in one shows in the other, and changes Claude makes arrive without a reload. A tab cannot change the window's title bar or tray or turn the portal off, and shows a banner when PortPilot quits.
 - **`npm run agent` serves the new UI.** Everything works except what needs Electron (folder picker, opening folders, profile pictures, live page screenshots, re-running an old version), which says "Needs the desktop app". The classic page is no longer served.
 
