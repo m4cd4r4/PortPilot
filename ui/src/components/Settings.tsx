@@ -30,9 +30,8 @@ const TOGGLES: Array<{ title: string; rows: Array<{ key: BoolKey; label: string;
   ] },
 ];
 
-/** Night is a dark variant (white-ladder neutrals, glass overlays); Dark stays one click away. */
-const THEMES = [{ v: 'dark', l: 'Dark' }, { v: 'night', l: 'Night' }, { v: 'light', l: 'Light' }, { v: 'system', l: 'System' }];
-const KNOWN = new Set(['dark', 'night', 'light']);
+const THEMES = [{ v: 'night', l: 'Night' }, { v: 'light', l: 'Light' }, { v: 'system', l: 'System' }];
+const KNOWN = new Set(['night', 'light']);
 
 const THEME_KEY = 'portpilot-ui-theme';
 
@@ -44,7 +43,11 @@ export function applyTheme(theme: string | null) {
 }
 
 export function loadTheme(): string {
-  try { const v = localStorage.getItem(THEME_KEY); if (v && KNOWN.has(v)) return v; } catch { /* storage can be unavailable */ }
+  try {
+    const v = localStorage.getItem(THEME_KEY);
+    if (v === 'dark') return 'night'; // the old Dark theme: Night is the one dark look now
+    if (v && KNOWN.has(v)) return v;
+  } catch { /* storage can be unavailable */ }
   return 'system';
 }
 

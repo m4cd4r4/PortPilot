@@ -18,6 +18,6 @@ export function syncTitleBar() {
     const top = document.querySelector('.topbar') as HTMLElement | null;
     const topShown = !!top && getComputedStyle(top).display !== 'none';
     const height = topShown ? Math.round(top!.getBoundingClientRect().height) : 32;
-    api.setTitleBar!({ color: probe(topShown ? '--pn' : '--bg'), symbolColor: probe('--tx'), height: Math.min(96, Math.max(24, height)) }).catch(() => { /* not an overlay window */ });
+    api.setTitleBar!({ color: probe('--bg'), symbolColor: probe('--tx'), height: Math.min(96, Math.max(24, height)) }).catch(() => { /* not an overlay window */ });
   });
 }

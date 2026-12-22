@@ -28,7 +28,8 @@ export type StatusStyle = 'dot' | 'glyph';
 export interface Prefs { accent: AccentId; view: AppView; browserView: ListView; density: Density; thumbs: Thumbs; status: StatusStyle; grouping: boolean }
 
 const KEY = 'portpilot-ui-prefs';
-const DEFAULTS: Prefs = { accent: 'blue', view: 'rows', browserView: 'rows', density: 'tight', thumbs: 'peek', status: 'glyph', grouping: true };
+/** Violet for anyone who has not picked an accent; a saved one always wins. */
+const DEFAULTS: Prefs = { accent: 'violet', view: 'rows', browserView: 'rows', density: 'tight', thumbs: 'peek', status: 'glyph', grouping: true };
 
 const isView = (v: unknown): v is ListView => VIEWS.some((x) => x.v === v);
 
