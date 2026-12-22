@@ -42,7 +42,8 @@ export function Lane({ runs, live }: { runs?: Run[]; live: boolean }) {
       {l.blocks.map((b, i) => (
         <i key={i} className={b.now ? 'now' : undefined} style={b.now ? { right: 0, width: `${b.width}%` } : { left: `min(${b.left}%, 100% - 4px)`, width: `${b.width}%` }} />
       ))}
-      {l.crashes.map((x, i) => <i key={`x${i}`} className="x" style={{ left: `clamp(2px, ${x}%, 100% - 8px)` }} />)}
+      {/* A crash minutes ago stays left of the block of an app running again; otherwise it is the last thing on the lane. */}
+      {l.crashes.map((x, i) => <i key={`x${i}`} className="x" style={{ left: `clamp(2px, ${x}%, 100% - ${live ? 8 : 2}px)` }} />)}
     </div>
   );
 }

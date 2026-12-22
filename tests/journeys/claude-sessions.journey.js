@@ -321,7 +321,7 @@ function worldProcs(dir) {
       const apiLabel = `started by claude ${short(B)}`;
       const apiCard = await j.waitFor(async () => { const t = await j.card('app_journey_api').textContent().catch(() => ''); return t.includes(apiLabel) && t; }, 15000);
       j.check(`the api card says "${apiLabel}"`, apiCard, apiCard || await j.card('app_journey_api').textContent().catch(() => 'no card'));
-      // A person presses Start on web: its card and its History row must say nothing about who started it.
+      // A person presses Start on web: its card says "by you", its History row "started by you"; neither may name a session.
       await j.card('app_journey_web').getByRole('button', { name: 'Start' }).click();
       j.check('web card reads running', await j.waitFor(async () => (await j.stateOf('app_journey_web')) === 'running', 20000), await j.stateOf('app_journey_web'));
       const webRun = await j.waitFor(() => j.runs().find((x) => x.appId === 'app_journey_web' && !x.stoppedAt), 10000);
@@ -329,7 +329,7 @@ function worldProcs(dir) {
       // Rendered first (running, named, with its port), then asserted: an empty card would pass "no label".
       const webCard = await j.waitFor(async () => { const t = await j.card('app_journey_web').textContent().catch(() => ''); return /running/.test(t) && /web/.test(t) && t.includes(`:${webPort}`) && t; }, 15000);
       j.check('the web card is rendered (running, named, with its port)', webCard, webCard);
-      j.check('and shows no "started by" label', webCard && !/started by/i.test(webCard), webCard);
+      j.check('and says a person started it, naming no session', webCard && /by you/.test(webCard) && !/claude/i.test(webCard), webCard);
       await j.shot('04-b-started-api');
       await j.tab('History');
       const row = await j.waitFor(async () => (await j.win.locator('.run').allTextContents()).find((t) => /api/.test(t) && /running/i.test(t) && t.includes(apiLabel)), 15000);
@@ -339,7 +339,7 @@ function worldProcs(dir) {
       const webRows = j.win.locator('.run', { has: j.win.locator('.name', { hasText: /^web$/ }) });
       const webRow = await j.waitFor(async () => { const t = await webRows.first().textContent({ timeout: 500 }).catch(() => ''); return /running/i.test(t) && t.includes(`:${webPort}`) && t; }, 15000);
       j.check('App History lists the web run, running, with its port', webRow, webRow);
-      j.check('and with no "started by" label', webRow && !/started by/i.test(webRow), webRow);
+      j.check('and says a person started it, naming no session', webRow && /started by you/.test(webRow) && !/claude/i.test(webRow), webRow);
       await j.shot('05-history-apps');
       await j.tab('Apps');
       await j.card('app_journey_web').getByRole('button', { name: 'Stop' }).click();

@@ -150,6 +150,16 @@ async function main() {
     await win.setViewportSize({ width: 390, height: 844 });
     const line = await row.locator('.rfix').evaluate((el) => { const mid = (n) => { const r = n.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }; return { mids: [...el.children].map(mid), right: Math.max(...[...el.children].map((n) => n.getBoundingClientRect().right)) }; });
     check('on a phone the fix note, Why? and Undo share one line', line.mids.length === 3 && Math.max(...line.mids) - Math.min(...line.mids) <= 2 && line.right <= 390, JSON.stringify(line));
+    // Settings is the last link, past the edge of a phone: narrowing the window must not leave the selected link out of sight.
+    await win.setViewportSize(wide);
+    await win.locator('role=tab[name="Settings"]').click();
+    await until(() => win.evaluate(() => document.querySelector('[role=tab][aria-selected=true]')?.textContent === 'Settings'), 5000, 'Settings');
+    await win.setViewportSize({ width: 390, height: 844 });
+    await win.waitForTimeout(300);
+    const tab = await win.evaluate(() => { const r = document.querySelector('[role=tab][aria-selected=true]').getBoundingClientRect(); const n = document.querySelector('.links').getBoundingClientRect(); return { left: r.left, right: r.right, from: n.left, to: n.right }; });
+    check('on a phone the header scrolls to the selected link', tab.left >= tab.from && tab.right <= tab.to, JSON.stringify(tab));
+    await win.locator('role=tab[name="Home"]').click();
+    await until(() => row.count(), 10000, 'Home again');
     await win.setViewportSize(wide);
     if (SHOTS) {
       fs.mkdirSync(SHOTS, { recursive: true });

@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 import type { Alert, View } from '../model';
 import { AlertsBell, type AlertAct } from './AlertsBell';
 import { IconButton } from './icons';
@@ -34,6 +34,19 @@ export const LINKS: Array<{ view: View; label: string }> = [
  * reaches the selected one, and the arrow keys, Home and End move between them.
  */
 export function TopBar({ view, onView, alerts, onAlert, onOpenPortal }: Props) {
+  const nav = useRef<HTMLElement>(null);
+  // On a phone the row is wider than the screen: bring the selected link into view, also when the window is narrowed.
+  useEffect(() => {
+    const show = () => {
+      const on = nav.current?.querySelector('[aria-selected=true]');
+      // The mark is sticky, so it is always in view: Home means back to the start of the row.
+      if (on?.classList.contains('brand')) nav.current?.scrollTo({ left: 0 });
+      else on?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    };
+    show();
+    window.addEventListener('resize', show);
+    return () => window.removeEventListener('resize', show);
+  }, [view]);
   const onKey = (e: KeyboardEvent<HTMLElement>) => {
     const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=tab]')];
     const at = tabs.indexOf(document.activeElement as HTMLElement);
@@ -45,7 +58,7 @@ export function TopBar({ view, onView, alerts, onAlert, onOpenPortal }: Props) {
   const tab = (v: View) => ({ role: 'tab', 'aria-selected': view === v, tabIndex: view === v ? 0 : -1, onClick: () => onView(v) });
   return (
     <header className="topbar" role="banner">
-      <nav className="links" role="tablist" aria-label="Section" onKeyDown={onKey}>
+      <nav ref={nav} className="links" role="tablist" aria-label="Section" onKeyDown={onKey}>
         <button {...tab('home')} aria-label="Home" title="Home" className={`brand${view === 'home' ? ' on' : ''}`}>
           <span className="mark">{MARK}</span><span className="wordmark" aria-hidden="true">PortPilot</span>
         </button>

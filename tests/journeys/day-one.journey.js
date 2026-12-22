@@ -49,7 +49,9 @@ const h = require('../e2e-harness');
       j.check('the world starts with no config file', !fs.existsSync(path.join(j.configDir, 'portpilot-config.json')));
       await j.launch();
       await j.tab('Apps');
-      const empty = await j.waitFor(() => j.win.locator('.empty-note').textContent(), 10000);
+      // 'Reading your apps' is right until the first read lands; only what replaces it is judged.
+      const note = () => j.win.locator('.empty-note').textContent({ timeout: 1000 });
+      const empty = await j.waitFor(async () => { const t = await note(); return /^Reading/.test(t) ? '' : t; }, 10000) || await note().catch(() => '');
       j.check('Apps says there are no apps yet and how to add one', /No apps yet/.test(empty || ''), empty);
       j.check('the app wrote a config of its own', await j.waitFor(() => j.config(), 10000));
       await j.shot('01-first-launch');

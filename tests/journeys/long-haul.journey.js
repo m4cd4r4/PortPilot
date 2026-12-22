@@ -94,9 +94,10 @@ const BRAVE = 'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.ex
     const o = await w().evaluate(() => {
       const vw = window.innerWidth;
       const wide = [...document.querySelectorAll('main *, section *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > vw + 1; });
-      return { scroll: document.documentElement.scrollWidth - vw, wide: wide.length, first: wide.slice(0, 3).map((e) => `${e.tagName.toLowerCase()}.${e.className}`).join(' ') };
+      return { tall: document.documentElement.scrollHeight - window.innerHeight, scroll: document.documentElement.scrollWidth - vw, wide: wide.length, first: wide.slice(0, 3).map((e) => `${e.tagName.toLowerCase()}.${e.className}`).join(' ') };
     });
     j.check(`${what}: nothing runs off the side at 390 px`, o.scroll <= 0 && o.wide === 0, JSON.stringify(o));
+    j.check(`${what}: only the page area scrolls, not the window as well`, o.tall <= 0, `${o.tall} px past the window`);
     await w().setViewportSize({ width: 1440, height: 900 });
   }
   /** Start again opens the page in the default browser; in a journey that would be the developer's own. */
@@ -315,8 +316,8 @@ const BRAVE = 'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.ex
       j.check('blog, not in the scene, stays down', j.listeners(blogPort).length === 0);
       const report = await j.waitFor(() => card.locator('.scene-report').textContent(), 10000);
       j.check('the scene says what it started', /Started: shop, api/.test(report || ''), report);
-      const count = await j.waitFor(async () => /2 apps, 2 up/.test(await card.textContent()), 12000);
-      j.check('within one refresh the card counts both up', count, await card.locator('.muted').textContent());
+      const count = await j.waitFor(async () => /2 of 2 running/.test(await card.textContent()), 12000);
+      j.check('within one refresh the card counts both up', count, await card.locator('.up-n').textContent({ timeout: 2000 }).catch(() => 'no count'));
       await shot('08-scene-started');
       await narrow('Scenes');
       await card.getByRole('button', { name: 'Stop' }).click();
@@ -336,7 +337,7 @@ const BRAVE = 'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.ex
       j.check('the scene is listed', await j.waitFor(() => card.isVisible(), 15000));
       const kept = (j.config()?.scenes || []).find((s) => s.id === scene.id);
       j.check('the config scene is unchanged', JSON.stringify(kept) === JSON.stringify(scene), JSON.stringify(kept));
-      j.check('it says nothing is up', /2 apps, 0 up/.test(await card.textContent()), await card.locator('.muted').textContent());
+      j.check('it says nothing is up', /0 of 2 running/.test(await card.textContent()), await card.locator('.up-n').textContent({ timeout: 2000 }).catch(() => 'no count'));
       const stop = card.getByRole('button', { name: 'Stop' });
       if (await stop.isEnabled()) {
         await stop.click();
