@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Fix, Host, Run, Snapshot } from './host';
+import { visibleNow } from './poll';
 
 /** Run history, read again whenever an app starts, stops, restarts or crashes. */
 export function useRuns(host: Host, snap: Snapshot): Run[] {
@@ -20,6 +21,7 @@ export function useRuns(host: Host, snap: Snapshot): Run[] {
 export function useFixes(host: Host, snap: Snapshot): Fix[] {
   const [fixes, setFixes] = useState<Fix[]>([]);
   useEffect(() => {
+    if (!visibleNow()) return; // a snapshot that lands after the window was hidden: showing it again reads both
     let off = false;
     host.fixes().then((f) => { if (!off) setFixes(f); }).catch(() => { /* no fix log: no notes */ });
     return () => { off = true; };
