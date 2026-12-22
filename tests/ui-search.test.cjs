@@ -14,7 +14,7 @@ function load(file) {
   new Function('require', 'module', 'exports', js)((id) => (id.startsWith('.') ? load(path.join(path.dirname(file), `${id}.ts`)) : require(id)), mod, mod.exports);
   return mod.exports;
 }
-const { search, parseQuery, scoreText, MAX_HITS, RECENT_DAYS } = load(path.join(__dirname, '../ui/src/search.ts'));
+const { search, parseQuery, scoreText, MAX_HITS, RECENT_DAYS, trySearches } = load(path.join(__dirname, '../ui/src/search.ts'));
 
 let failed = 0;
 function t(name, fn) {
@@ -126,6 +126,26 @@ t('a running app offers Open; a crashed one offers Start again and ranks with th
 t('within a tier, a name that starts with the word beats one that only holds it elsewhere', () => {
   const s = { ...snap, apps: [app('my-seo-tool', { preferredPort: 1 }), app('seo', { preferredPort: 2 })], running: {}, profiles: [], ports: [] };
   assert.deepStrictEqual(names(search(s, new Map(), 'seo', NOW)), ['app:seo', 'app:my-seo-tool']);
+});
+
+t('the port has its own field and is not repeated in the facts', () => {
+  const kids = search(snap, last, 'kids', NOW);
+  assert.strictEqual(kids[0].port, 9242);
+  assert.ok(!/:9242/.test(kids[0].sub), kids[0].sub);
+  assert.strictEqual(kids[1].sub, 'I:/Scratch/kids-arcade · last run 1d ago');
+  assert.strictEqual(search(snap, last, 'p 9242', NOW)[0].port, undefined);
+});
+
+t('a running app names who started it, when the caller can word it', () => {
+  const s = { ...snap, running: { 'seo-dashboard': { port: 4517, startedBy: 'x' } } };
+  assert.strictEqual(search(s, last, 'a seo', NOW, (o) => `started by ${o}`)[0].sub, 'I:/Scratch/seo-dashboard · started by x');
+});
+
+t('the searches to try come from this library, and each finds something', () => {
+  const tries = trySearches(snap, last);
+  assert.deepStrictEqual(tries, ['kids-arcade', '3000', 'search.google.com']);
+  for (const q of tries) assert.ok(search(snap, last, q, NOW).length > 0, q);
+  assert.deepStrictEqual(trySearches({ ...snap, apps: [], profiles: [] }, new Map()), []);
 });
 
 t('results stop at MAX_HITS', () => {

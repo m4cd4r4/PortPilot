@@ -88,7 +88,7 @@ t('an empty library gives empty lists', () => {
 });
 
 // ---- the live wall and the fix notes ----
-const { wallTiles, wallHeading, wallUpdated, fixNote, fixSummary, fixLines } = load(path.join(ui, 'homeModel.ts'));
+const { wallTiles, wallHeading, wallUpdated, fixNote, fixedToday, conflictPorts, fixLines } = load(path.join(ui, 'homeModel.ts'));
 
 t('wall: open profiles only, Claude\'s first, each with its picture or why it has none', () => {
   const profiles = [
@@ -116,13 +116,13 @@ t('wall: open profiles only, Claude\'s first, each with its picture or why it ha
 t('wall heading names Claude only when every open browser is Claude\'s', () => {
   const claude = { profile: { name: 'a' }, owner: 'claude 1234' };
   const you = { profile: { name: 'b' }, owner: null };
-  assert.strictEqual(wallHeading([claude]), 'Claude has these open');
+  assert.strictEqual(wallHeading([claude]), 'Claude is using these');
   assert.strictEqual(wallHeading([claude, you]), 'Open browsers');
   assert.strictEqual(wallHeading([]), 'Open browsers');
 });
 
 t('wall says how old the newest picture is', () => {
-  assert.strictEqual(wallUpdated([{ shot: { at: 10000 } }, { shot: null }], 22000), 'updated 12 s ago');
+  assert.strictEqual(wallUpdated([{ shot: { at: 10000 } }, { shot: null }], 22000), '12 s ago');
   assert.strictEqual(wallUpdated([{ shot: null }], 22000), '');
 });
 
@@ -156,15 +156,56 @@ t('fix note: a cleared leftover copy shows, with nothing to undo', () => {
   assert.strictEqual(n.undo, null);
 });
 
-t('fix summary: counts the day\'s fixes in plain words; empty with none', () => {
+t('fixed today counts from midnight, not the last 24 hours', () => {
+  const midnight = new Date(NOW).setHours(0, 0, 0, 0);
+  const list = [{ kind: 'restart', at: midnight + 1 }, { kind: 'lease', at: midnight - 1 }];
+  assert.deepStrictEqual(fixedToday(list, NOW), [list[0]]);
+});
+
+t('fix lines: one per fix with its age', () => {
   const names = new Map([['a', 'alpha'], ['b', 'beta']]);
-  assert.strictEqual(fixSummary([], names), '');
-  assert.strictEqual(fixSummary([restart], names), 'PortPilot sorted 1 thing in the last 24 hours: restarted alpha after a crash.');
-  const two = [restart, { kind: 'leftover', appId: 'b', at: NOW }];
-  assert.strictEqual(fixSummary(two, names), 'PortPilot sorted 2 things in the last 24 hours: restarted alpha after a crash, and cleared a leftover copy of beta.');
-  const three = [...two, { kind: 'lease', profile: 'kids', at: NOW }];
-  assert.ok(fixSummary(three, names).endsWith(', and 1 more.'));
+  const three = [restart, { kind: 'leftover', appId: 'b', at: NOW }, { kind: 'lease', profile: 'kids', at: NOW }];
   assert.deepStrictEqual(fixLines(three, names, NOW).map((l) => l.when), ['4m ago', 'just now', 'just now']);
+});
+
+t('a port two apps want is one conflict', () => {
+  assert.strictEqual(conflictPorts([{ appId: 'a', port: 3000 }, { appId: 'b', port: 3000 }, { appId: 'c', port: 4000 }]), 2);
+});
+
+t('wall: one Claude session has its tiles side by side', () => {
+  const p = (name, session, n) => ({ name, state: 'up', leasedTo: { by: 'claude', session }, lastUsed: day(n) });
+  const tiles = wallTiles([p('x1', 'xx', 9), p('y1', 'yy', 8), p('x2', 'xx', 1)], {});
+  assert.deepStrictEqual(tiles.map((x) => x.profile.name), ['x1', 'x2', 'y1']);
+});
+
+// ---- the run lane ----
+const { laneOf, runsByApp, upFor } = load(path.join(ui, 'lane.ts'));
+const H = 3600000;
+const span = (from, to, endedBy) => ({ appId: 'a', startedAt: iso(NOW - from * H), stoppedAt: to == null ? null : iso(NOW - to * H), endedBy });
+
+t('lane: a run sits where it happened, clipped at 24 hours; the live one reaches now', () => {
+  const l = laneOf([span(30, 18, 'stop'), span(12, 6, 'stop'), span(6, null)], true, NOW);
+  assert.deepStrictEqual(l.blocks, [{ left: 0, width: 25, now: false }, { left: 50, width: 25, now: false }, { left: 75, width: 25, now: true }]);
+  assert.strictEqual(l.label, '3 runs in the last 24 hours, running now');
+});
+
+t('lane: a crash leaves a tick; a stop does not', () => {
+  const l = laneOf([span(12, 6, 'crash'), span(5, 4, 'stop')], false, NOW);
+  assert.deepStrictEqual(l.crashes, [75]);
+  assert.strictEqual(l.label, '2 runs in the last 24 hours, 1 crash');
+});
+
+t('lane: a run whose end was never seen is not drawn, unless it is the live one', () => {
+  assert.deepStrictEqual(laneOf([span(5, null)], false, NOW).blocks, []);
+  assert.strictEqual(laneOf([span(9, null), span(5, null)], true, NOW).blocks.length, 1);
+  assert.strictEqual(laneOf([span(50, 40, 'crash')], false, NOW).label, 'No recorded runs in the last 24 hours');
+  assert.strictEqual(laneOf(undefined, true, NOW).label, 'No recorded runs in the last 24 hours, running now');
+});
+
+t('time up reads in minutes, hours, then days', () => {
+  assert.deepStrictEqual([0, 4, 60, 130, 1500, 2880].map((m) => upFor(iso(NOW - m * 60000), NOW)), ['just now', '4 min', '1 h', '2 h 10 min', '1 d 1 h', '2 d']);
+  assert.strictEqual(upFor(undefined, NOW), '');
+  assert.strictEqual(runsByApp([span(1, 0), span(2, 1)]).get('a').length, 2);
 });
 
 console.log(failed ? `\n${failed} failed` : '\nall passed');

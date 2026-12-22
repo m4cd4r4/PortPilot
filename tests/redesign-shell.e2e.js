@@ -62,7 +62,7 @@ async function main() {
     }, 15000, 'home loads');
     check('Home never says Welcome when there are apps', !sawWelcome);
     check('Home has no Localhost or news tile', await win.evaluate(() => !document.querySelector('.h-local') && !document.querySelector('.h-news')));
-    check('with nothing running Home says so and lists no app', await win.evaluate(() => !document.querySelector('.h-running .rrow') && /Running · 0 apps/.test(document.querySelector('#h-run-title')?.textContent || '')));
+    check('with nothing running Home says so and lists no app', await win.evaluate(() => !document.querySelector('.h-running .rrow') && /^0\s*apps running/.test(document.querySelector('[data-count=running]')?.textContent || '')));
     check('Home fits the window without scrolling', await win.evaluate(() => { const m = document.querySelector('.main'); return m.scrollHeight <= m.clientHeight + 1; }));
     check('Home has the search field and no palette', await win.evaluate(() => !!document.querySelector('.hs-field input[role=combobox]') && !document.querySelector('[aria-label="Command palette"]') && !document.querySelector('.search')));
 
@@ -107,7 +107,7 @@ async function main() {
     await until(() => running('app_shop'), 15000, 'shop running');
     check('Enter on the first result starts the app', true);
     await until(() => win.evaluate(() => [...document.querySelectorAll('.h-running .rrow .rname')].some((e) => e.textContent === 'shop')), 15000, 'shop row');
-    check('Running lists shop with Open and Stop', await win.evaluate(() => { const r = [...document.querySelectorAll('.rrow')].find((x) => x.querySelector('.rname')?.textContent === 'shop'); return !!r && !!r.querySelector('[aria-label="Open shop"]') && !!r.querySelector('[aria-label="Stop shop"]') && /Running · 1 app\b/.test(document.querySelector('#h-run-title').textContent); }));
+    check('Running lists shop with Open and Stop', await win.evaluate(() => { const r = [...document.querySelectorAll('.rrow')].find((x) => x.querySelector('.rname')?.textContent === 'shop'); return !!r && !!r.querySelector('[aria-label="Open shop"]') && !!r.querySelector('[aria-label="Stop shop"]') && /^1\s*app running/.test(document.querySelector('[data-count=running]').textContent); }));
 
     await win.click('role=button[name="Stop shop"]');
     await until(async () => !(await running('app_shop')), 15000, 'shop stopped');

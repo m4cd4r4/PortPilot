@@ -1,4 +1,5 @@
 import type { AppRec, Profile, Snapshot } from './host';
+import { ago } from './model';
 
 /**
  * The home search: one field across apps, browser profiles and ports. Pure.
@@ -10,7 +11,7 @@ import type { AppRec, Profile, Snapshot } from './host';
  */
 
 export type Kind = 'app' | 'browser' | 'port';
-export type Tone = 'ok' | 'mut' | 'warn';
+export type Tone = 'ok' | 'mut' | 'warn' | 'bad';
 export type Action =
   | { type: 'openApp'; appId: string }
   | { type: 'startApp'; appId: string }
@@ -20,7 +21,9 @@ export type Action =
   | { type: 'killPort'; port: number; confirm: string };
 
 export interface Hit {
-  id: string; kind: Kind; name: string; state: string; tone: Tone; sub: string;
+  id: string; kind: Kind; name: string; state: string; tone: Tone;
+  /** The item's port, in its own column; a port result has it as its name instead. */
+  port?: number; sub: string;
   /** The button's word: Open, Start, Show, Stop it. */
   verb: string; action: Action;
   /** 0 running/open/live, 1 used in the last RECENT_DAYS, 2 the rest. */
@@ -69,17 +72,22 @@ const daysAgo = (iso: string | undefined, now: number) => {
 };
 const folder = (p?: string) => (p || '').replace(/\\/g, '/');
 
-function appHit(app: AppRec, snap: Snapshot, lastStart: Map<string, string>, now: number): Omit<Hit, 'score'> & { text: string } {
+/** Words a live app's owner ("started by claude 3f2a"); empty when nobody is named. */
+export type StartedBy = (owner: unknown) => string;
+
+function appHit(app: AppRec, snap: Snapshot, lastStart: Map<string, string>, now: number, startedBy: StartedBy): Omit<Hit, 'score'> & { text: string } {
   const live = snap.running[app.id];
   const crashed = !live && snap.crashed[app.id];
   const port = live?.port ?? app.preferredPort;
   const recent = daysAgo(lastStart.get(app.id), now) <= RECENT_DAYS;
-  const sub = [port ? `:${port}` : '', folder(app.cwd)].filter(Boolean).join(' · ');
+  const last = ago(lastStart.get(app.id), now);
+  const when = last ? `last run ${last === 'just now' ? last : `${last} ago`}` : '';
+  const sub = [folder(app.cwd), live ? startedBy(live.startedBy) : when].filter(Boolean).join(' · ');
   return {
     id: `app:${app.id}`, kind: 'app', name: app.name,
     state: live ? 'running' : crashed ? 'crashed' : 'stopped',
-    tone: live ? 'ok' : crashed ? 'warn' : 'mut',
-    sub,
+    tone: live ? 'ok' : crashed ? 'bad' : 'mut',
+    port, sub,
     verb: live ? 'Open' : crashed ? 'Start again' : 'Start',
     action: live ? { type: 'openApp', appId: app.id } : { type: 'startApp', appId: app.id },
     tier: live || crashed ? 0 : recent ? 1 : 2,
@@ -91,14 +99,14 @@ function browserHit(p: Profile, now: number): Omit<Hit, 'score'> & { text: strin
   const up = p.state === 'up';
   const blocked = p.state === 'blocked';
   const who = p.leasedTo?.session ? `claude ${p.leasedTo.session.slice(0, 4)}` : '';
-  const sub = [p.port ? `:${p.port}` : '', who, p.purpose || p.note || ''].filter(Boolean).join(' · ');
+  const sub = [who, p.purpose || p.note || ''].filter(Boolean).join(' · ');
   const text = [p.port, p.purpose, p.note, p.url, ...(p.sites || []), ...(p.accounts || []).flatMap((a) => [a.platform, a.username]), 'browser']
     .filter(Boolean).join(' ');
   return {
     id: `browser:${p.name}`, kind: 'browser', name: p.name,
     state: up ? 'open' : blocked ? 'port taken' : 'closed',
     tone: up ? 'ok' : blocked ? 'warn' : 'mut',
-    sub,
+    port: p.port ? Number(p.port) : undefined, sub,
     verb: up ? 'Show' : 'Start',
     action: up ? { type: 'showBrowser', name: p.name } : { type: 'startBrowser', name: p.name },
     tier: up ? 0 : daysAgo(p.lastUsed, now) <= RECENT_DAYS ? 1 : 2,
@@ -134,11 +142,11 @@ function portHits(snap: Snapshot): Array<Omit<Hit, 'score'> & { text: string }> 
  * with no words) matches nothing: the home shows its own lists then.
  * @param lastStart appId -> ISO time of its latest start (homeModel.lastRuns)
  */
-export function search(snap: Snapshot, lastStart: Map<string, string>, query: string, now = Date.now()): Hit[] {
+export function search(snap: Snapshot, lastStart: Map<string, string>, query: string, now = Date.now(), startedBy: StartedBy = () => ''): Hit[] {
   const { kind, words } = parseQuery(query);
   if (!words.length) return [];
   const items = [
-    ...(!kind || kind === 'app' ? snap.apps.map((a) => appHit(a, snap, lastStart, now)) : []),
+    ...(!kind || kind === 'app' ? snap.apps.map((a) => appHit(a, snap, lastStart, now, startedBy)) : []),
     ...(!kind || kind === 'browser' ? snap.profiles.map((p) => browserHit(p, now)) : []),
     ...(!kind || kind === 'port' ? portHits(snap) : []),
   ];
@@ -149,4 +157,14 @@ export function search(snap: Snapshot, lastStart: Map<string, string>, query: st
   }
   out.sort((a, b) => a.tier - b.tier || b.score - a.score || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.name.localeCompare(b.name));
   return out.slice(0, MAX_HITS);
+}
+
+/** Three searches worth trying, from this library: an app run lately, a port, and a site one of the browsers is for. */
+export function trySearches(snap: Snapshot, lastStart: Map<string, string>): string[] {
+  const recent = [...lastStart.keys()].map((id) => snap.apps.find((a) => a.id === id)).filter((a): a is AppRec => !!a);
+  const apps = recent.length ? recent : snap.apps;
+  const port = (apps.find((a, i) => i > 0 && a.preferredPort) || apps.find((a) => a.preferredPort))?.preferredPort;
+  const used = [...snap.profiles].sort((a, b) => (Date.parse(b.lastUsed || '') || 0) - (Date.parse(a.lastUsed || '') || 0));
+  const site = used.flatMap((p) => p.sites || []).map((u) => u.replace(/^[a-z]+:\/\//i, '').replace(/^www\./, '').split('/')[0]).find(Boolean);
+  return [...new Set([apps[0]?.name, port ? String(port) : '', site].filter((x): x is string => !!x))];
 }

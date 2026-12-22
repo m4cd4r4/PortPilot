@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react';
 import type { Alert, View } from '../model';
 import { AlertsBell, type AlertAct } from './AlertsBell';
 import { IconButton } from './icons';
@@ -8,12 +9,12 @@ interface Props {
   onOpenPortal?: () => void;
 }
 
+/** The P mark on a tile of the accent colour. */
 export const MARK = (
-  <svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true">
-    <rect x="2" y="2" width="60" height="60" rx="15" fill="#24283b" />
-    <rect x="16" y="13" width="9" height="39" rx="4.5" fill="#c0caf5" />
-    <circle cx="33.5" cy="27.5" r="11" fill="none" stroke="#c0caf5" strokeWidth="9" />
-    <circle cx="33.5" cy="27.5" r="4.5" fill="#9ece6a" />
+  <svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true">
+    <rect width="64" height="64" rx="16" fill="var(--acc)" />
+    <rect x="17" y="13" width="9" height="39" rx="4.5" fill="var(--onacc)" />
+    <circle cx="34.5" cy="27.5" r="11" fill="none" stroke="var(--onacc)" strokeWidth="9" />
   </svg>
 );
 
@@ -29,20 +30,27 @@ export const LINKS: Array<{ view: View; label: string }> = [
 
 /**
  * One header for every screen: the mark (it is the Home tab), the link row, and the bell. The links
- * are a tablist so every screen keeps one way in and one selected state for assistive tech.
+ * are a tablist so every screen keeps one way in and one selected state for assistive tech: Tab
+ * reaches the selected one, and the arrow keys, Home and End move between them.
  */
 export function TopBar({ view, onView, alerts, onAlert, onOpenPortal }: Props) {
+  const onKey = (e: KeyboardEvent<HTMLElement>) => {
+    const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=tab]')];
+    const at = tabs.indexOf(document.activeElement as HTMLElement);
+    const to = ({ ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 } as Record<string, number | undefined>)[e.key];
+    if (at < 0 || to === undefined) return;
+    e.preventDefault();
+    tabs[(to + tabs.length) % tabs.length].focus();
+  };
+  const tab = (v: View) => ({ role: 'tab', 'aria-selected': view === v, tabIndex: view === v ? 0 : -1, onClick: () => onView(v) });
   return (
     <header className="topbar" role="banner">
-      <nav className="links" role="tablist" aria-label="Section">
-        <button role="tab" aria-selected={view === 'home'} aria-label="Home" title="Home"
-          className={`brand${view === 'home' ? ' on' : ''}`} onClick={() => onView('home')}>
+      <nav className="links" role="tablist" aria-label="Section" onKeyDown={onKey}>
+        <button {...tab('home')} aria-label="Home" title="Home" className={`brand${view === 'home' ? ' on' : ''}`}>
           <span className="mark">{MARK}</span><span className="wordmark" aria-hidden="true">PortPilot</span>
         </button>
-        <span className="links-gap" aria-hidden="true" />
         {LINKS.map((v) => (
-          <button key={v.view} role="tab" aria-selected={view === v.view}
-            className={view === v.view ? 'on' : ''} onClick={() => onView(v.view)}>{v.label}</button>
+          <button key={v.view} {...tab(v.view)} className={view === v.view ? 'on' : ''}>{v.label}</button>
         ))}
       </nav>
       <div className="actions">

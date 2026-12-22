@@ -143,7 +143,7 @@ async function main() {
     await win.evaluate((x) => window.portpilot.process.start(x), apps[4]);
     await until(() => win.evaluate(() => [...document.querySelectorAll('.rrow')].some((r) => r.textContent.includes('cosmos') && r.querySelector('.fix-tx'))), 40000, 'the fix note on cosmos');
     const row = win.locator('.rrow', { hasText: 'cosmos' });
-    check('the restarted app says so on its row', (await row.locator('.fix-tx').textContent()).includes('restarted'), await row.locator('.fix-tx').textContent());
+    check('the restarted app says so on its row', /restarted/i.test(await row.locator('.fix-tx').textContent()), await row.locator('.fix-tx').textContent());
     await row.locator('role=button[name="What happened"]').click();
     check('What happened explains it', (await row.locator('.rwhy').count()) === 1);
     if (SHOTS) {

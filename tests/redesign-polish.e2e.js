@@ -24,7 +24,7 @@ async function main() {
   const cards = () => win.locator('.cards .card').count();
   try {
     await until(() => win.evaluate(() => document.querySelector('.home')?.getAttribute('aria-busy') === 'false'), 20000, 'home');
-    const note = () => win.evaluate(() => [...document.querySelectorAll('.h-running .h-note')].map((e) => e.textContent).join(' | '));
+    const note = () => win.evaluate(() => [...document.querySelectorAll('.home .h-note')].map((e) => e.textContent).join(' | '));
     check('Home counts the 15 apps that are not running', /15 more apps/.test(await note()), await note());
     // A reload starts Home unread: until the first read lands it must show no count and no dash in its place.
     await win.addInitScript(() => {
@@ -34,7 +34,7 @@ async function main() {
         const home = document.querySelector('.home');
         if (!home || home.getAttribute('aria-busy') !== 'true') return;
         window.__homeBusy = true;
-        const t = (document.querySelector('#h-run-title')?.textContent || '') + ' ' + (document.querySelector('.h-running .h-note')?.textContent || '');
+        const t = (document.querySelector('.counts')?.textContent || '') + ' ' + (document.querySelector('.home .h-note')?.textContent || '');
         if (/\d|\s-\s|--/.test(t)) window.__homeBad.push(t);
       }).observe(document, { childList: true, subtree: true, characterData: true, attributes: true });
     });
