@@ -94,27 +94,36 @@ const cardsOf = (state = {}) => lib.map((a) => card(a, state[a.id] || 'stopped')
 const groups = [{ id: 'g1', name: 'Clients' }];
 
 let secs = sections(cardsOf(), groups, proj);
-assert.deepStrictEqual(secs.map((s) => `${s.kind}:${s.name}:${s.cards.length}`), ['group:Clients:1', 'project:shop:3', 'project:zed:2', 'rest:Other:3']);
+assert.deepStrictEqual(secs.map((s) => `${s.kind}:${s.name}:${s.cards.length}`), ['group:Clients:1', 'project:shop:3', 'project:zed:2', 'rest:Folders with one app:3']);
 assert.strictEqual(secs.reduce((n, s) => n + s.cards.length, 0), lib.length, 'every app is in exactly one section');
 assert.deepStrictEqual(secs[3].cards.map((c) => c.app.id), ['b1', 'b2', 'm1'], 'single apps keep the order they came in');
 assert.ok(secs.every((s) => s.active === false));
 
 // Something running lifts its section to the top.
 secs = sections(cardsOf({ z2: 'running' }), groups, proj);
-assert.deepStrictEqual(secs.map((s) => s.name), ['zed', 'Clients', 'shop', 'Other']);
+assert.deepStrictEqual(secs.map((s) => s.name), ['zed', 'Clients', 'shop', 'Folders with one app']);
 assert.strictEqual(secs[0].active, true);
 
 secs = sections(cardsOf({ m1: 'crashed' }), groups, proj);
-assert.strictEqual(secs[0].name, 'Other', 'the single apps lead too when one of them is up or crashed');
+assert.deepStrictEqual(secs.map((s) => `${s.name}:${s.cards.length}`), ['Crashed:1', 'Clients:1', 'shop:3', 'zed:2', 'Folders with one app:2'], 'a crashed app leads, in its own section');
+
+secs = sections(cardsOf({ m1: 'running' }), groups, proj);
+assert.strictEqual(secs.at(-1).name, 'Folders with one app', 'the single apps stay last when one of them is running');
+
+secs = sections(cardsOf({ z1: 'crashed' }), groups, proj);
+assert.deepStrictEqual(secs.map((s) => `${s.name}:${s.cards.length}`), ['Crashed:1', 'Clients:1', 'shop:3', 'zed:1', 'Folders with one app:3'], 'a crash does not break its project up');
+secs = sections(cardsOf({ z1: 'crashed', z2: 'crashed' }), groups, proj);
+assert.ok(!secs.some((s) => s.name === 'zed'), 'a project with every app crashed has no empty section');
+assert.strictEqual(sections(cardsOf(), groups, proj).find((s) => s.name === 'shop').path, 'D:/Code/shop', 'a project carries its folder as written');
 
 // An app moved by hand leaves its project; a group named like a project takes the whole project.
 assert.ok(!sections(cardsOf(), groups, proj).find((s) => s.name === 'shop').cards.some((c) => c.app.id === 'h1'));
 secs = sections(cardsOf(), [{ id: 'g1', name: 'Shop' }], proj);
-assert.deepStrictEqual(secs.map((s) => `${s.kind}:${s.name}:${s.cards.length}`), ['group:Shop:4', 'project:zed:2', 'rest:Other:3']);
+assert.deepStrictEqual(secs.map((s) => `${s.kind}:${s.name}:${s.cards.length}`), ['group:Shop:4', 'project:zed:2', 'rest:Folders with one app:3']);
 
 // A group id that no longer exists does not lose the app.
 secs = sections([card(named('q', 'Q', 'D:/Code/q', { group: 'deleted' }))], [], {});
-assert.deepStrictEqual(secs.map((s) => `${s.name}:${s.cards.length}`), ['All apps:1'], 'one section is "All apps", not "Other"');
+assert.deepStrictEqual(secs.map((s) => `${s.name}:${s.cards.length}`), ['All apps:1'], 'one section is "All apps"');
 assert.deepStrictEqual(sections([], [], {}), []);
 assert.deepStrictEqual(sections(undefined, undefined, undefined), []);
 

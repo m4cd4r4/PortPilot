@@ -100,7 +100,7 @@ contextBridge.exposeInMainWorld('portpilot', {
     signIns: (names) => ipcRenderer.invoke('browser:health', names),
     signInSetup: (name, which) => ipcRenderer.invoke('browser:signInSetup', name, which),
     release: (name) => ipcRenderer.invoke('browser:release', name),
-    show: (name) => ipcRenderer.invoke('browser:show', name),
+    show: (name, tabId) => ipcRenderer.invoke('browser:show', name, tabId),
     // Live pictures for the home wall (memory only; asking keeps them coming)
     liveIndex: () => ipcRenderer.invoke('browser:live:index'),
     liveGet: (keys) => ipcRenderer.invoke('browser:live:get', keys)

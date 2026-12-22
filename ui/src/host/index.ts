@@ -1,7 +1,7 @@
 import type { Host } from './types';
 import { createElectronHost } from './electron';
 
-export type { Host, Snapshot, AppRec, Profile, ProfileFields, Account, Lease, SignIn, ArtRef, Conflict, Group, Run, HistoryData, BrowserSession, ReopenResult, ThumbRef, Settings, ShareInfo, DiagnoseStatus, DiagnoseEvent, AppFields, PortRow, Detected, Scene, SceneFields, CrashAlert, PortalState } from './types';
+export type { Host, Snapshot, AppRec, Profile, ProfileFields, Account, Lease, SignIn, ArtRef, Conflict, Group, Run, HistoryData, BrowserSession, ReopenResult, ThumbRef, Settings, ShareInfo, DiagnoseStatus, DiagnoseEvent, AppFields, PortRow, Detected, Scene, SceneFields, CrashAlert, PortalState, LiveRef, Fix } from './types';
 
 /** Pick the host for this page: the desktop window, or the web portal (same surface, over HTTP). */
 export function createHost(): Host {

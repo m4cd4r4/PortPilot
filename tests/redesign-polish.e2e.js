@@ -1,6 +1,7 @@
 /**
  * Real-Electron check of the big-library polish: Localhost caps stopped apps and offers "Show all";
- * Home remembers its last counts so a slow first read never shows dashes.
+ * Home shows no count (or a dash standing in for one) before its first read lands, and then says how
+ * many apps are not running.
  * Run: npm run build:ui && node tests/redesign-polish.e2e.js
  */
 const h = require('./e2e-harness');
@@ -22,14 +23,25 @@ async function main() {
   win.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const cards = () => win.locator('.cards .card').count();
   try {
-    await until(() => win.evaluate(() => !!document.querySelector('.home .h-browsers .tile-sub')), 20000, 'home');
-    await until(() => win.evaluate(() => JSON.parse(localStorage.getItem('portpilot-home-tally') || '{}').apps === 15), 15000, 'counts load');
-    check('Home counts the 15 apps', true);
-    check('the last counts are remembered', (await win.evaluate(() => JSON.parse(localStorage.getItem('portpilot-home-tally') || '{}').apps)) === 15);
+    await until(() => win.evaluate(() => document.querySelector('.home')?.getAttribute('aria-busy') === 'false'), 20000, 'home');
+    const note = () => win.evaluate(() => [...document.querySelectorAll('.home .h-note')].map((e) => e.textContent).join(' | '));
+    check('Home counts the 15 apps that are not running', /15 more apps/.test(await note()), await note());
+    // A reload starts Home unread: until the first read lands it must show no count and no dash in its place.
+    await win.addInitScript(() => {
+      window.__homeBad = [];
+      window.__homeBusy = false;
+      new MutationObserver(() => {
+        const home = document.querySelector('.home');
+        if (!home || home.getAttribute('aria-busy') !== 'true') return;
+        window.__homeBusy = true;
+        const t = (document.querySelector('.counts')?.textContent || '') + ' ' + (document.querySelector('.home .h-note')?.textContent || '');
+        if (/\d|\s-\s|--/.test(t)) window.__homeBad.push(t);
+      }).observe(document, { childList: true, subtree: true, characterData: true, attributes: true });
+    });
     await win.reload();
-    await win.waitForSelector('.home');
-    const first = await win.evaluate(() => ({ cls: document.querySelector('.home').className, sub: document.querySelector('.home .h-browsers .tile-sub').textContent }));
-    check('after a reload the tile shows no dashes while it reads', !first.sub.includes('-'), JSON.stringify(first));
+    await until(() => win.evaluate(() => document.querySelector('.home')?.getAttribute('aria-busy') === 'false'), 20000, 'home after reload');
+    const first = await win.evaluate(() => ({ busy: window.__homeBusy, bad: window.__homeBad }));
+    check('after a reload Home shows no count or dash while it reads', first.bad.length === 0, JSON.stringify(first));
 
     await win.click('role=tab[name="Apps"]');
     await until(async () => (await cards()) > 0, 10000, 'cards');

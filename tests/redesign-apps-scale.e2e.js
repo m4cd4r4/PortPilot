@@ -97,8 +97,8 @@ async function main() {
     console.log('step: sections by project folder');
     await until(async () => (await olderLine()).includes(`${OLD} apps`), 15000, 'the older line');
     const first = await heads();
-    check('a repo and its worktree are one project, a plain folder is another, single apps are Other',
-      first.join(' | ') === 'blog2 | shop3 | Other31', first.join(' | '));
+    check('a repo and its worktree are one project, a plain folder is another, single apps share a section',
+      first.join(' | ') === 'blog2 | shop3 | Folders with one app31', first.join(' | '));
     check('with nothing running in a big library every section starts folded', (await cards()) === 0 && (await win.locator('.gallery-view section[data-open="true"]').count()) === 0, `${await cards()} cards`);
     check('the older apps are one line, with their count', (await olderLine()).includes(`${OLD} apps not run in 30 days`), await olderLine());
     await shot('folded');
@@ -126,9 +126,9 @@ async function main() {
     check('a saved choice for a section that no longer exists is dropped', !('p:d:/gone/project' in savedOpen) && Object.keys(savedOpen).length === 1, JSON.stringify(savedOpen));
 
     console.log('step: counts agree');
-    await fold('Other').click();
+    await fold('Folders with one app').click();
     await until(async () => (await cards()) === 12, 5000, 'capped list');
-    check('Other shows 12 stopped apps and offers the rest by the same number as its heading', (await win.locator('role=button[name="Show all 31 stopped apps"]').count()) === 1);
+    check('Folders with one app shows 12 stopped apps and offers the rest by the same number as its heading', (await win.locator('role=button[name="Show all 31 stopped apps"]').count()) === 1);
     await win.click('role=button[name="Show all 31 stopped apps"]');
     await until(async () => (await cards()) === 31, 5000, 'all 31');
     check('Show all reveals exactly that many', true);
@@ -177,15 +177,15 @@ async function main() {
     await until(async () => (await sec('Older').locator('.card').count()) === OLD - 1, 10000, 'one fewer old app');
     check('a running app leaves Older', (await sec('Older').locator('.card[data-app="tool_0"]').count()) === 0);
     const live = await heads();
-    check('the section with something running comes first and is open', live[0].startsWith('Other32') && (await sec('Other').getAttribute('data-open')) === 'true', live.join(' | '));
-    const stoppedHead = await sec('Other').locator('h4.group-h.sub').textContent();
-    check('Other 32 is the 1 running plus Stopped 31', stoppedHead === 'Stopped31', stoppedHead);
+    check('the single apps stay last, and are open while one runs', live[live.length - 2].startsWith('Folders with one app32') && (await sec('Folders with one app').getAttribute('data-open')) === 'true', live.join(' | '));
+    const stoppedHead = await sec('Folders with one app').locator('h4.group-h.sub').textContent();
+    check('Folders with one app: 32 is the 1 running plus Stopped 31', stoppedHead === 'Stopped31', stoppedHead);
     await shot('running');
     await tool0.hover();
     await tool0.getByRole('button', { name: 'Stop' }).click();
     await until(async () => (await tool0.getAttribute('data-state')) === 'stopped', 30000, 'tool-00 stopped');
     await h.sleep(6500); // one full refresh, so a wrong fold would have happened by now
-    check('after it stops it stays out of Older: it ran today', (await sec('Older').locator('.card[data-app="tool_0"]').count()) === 0 && (await sec('Other').locator('.card[data-app="tool_0"]').count()) === 1);
+    check('after it stops it stays out of Older: it ran today', (await sec('Older').locator('.card[data-app="tool_0"]').count()) === 0 && (await sec('Folders with one app').locator('.card[data-app="tool_0"]').count()) === 1);
     await win.reload();
     await openApps();
     await until(async () => (await olderLine()).includes(`${OLD - 1} apps`), 15000, 'older count after reload');

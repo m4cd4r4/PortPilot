@@ -30,13 +30,13 @@ async function main() {
   win.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const shots = process.env.PORTPILOT_E2E_SHOTS || '';
   try {
-    await until(() => win.evaluate(() => !!document.querySelector('.home button[title="Stop"]')), 20000, 'stray shown running with a Stop button')
+    await until(() => win.evaluate(() => !!document.querySelector('.h-running [aria-label="Stop stray"]')), 20000, 'stray shown under Running with a Stop button')
       .catch(async (e) => {
         if (shots) await win.screenshot({ path: path.join(shots, 'stop-holder-fail.png') }).catch(() => {});
         console.log('DOM:', await win.evaluate(() => document.querySelector('.home')?.innerText.slice(0, 400)));
         throw e;
       });
-    await win.click('.home button[title="Stop"]');
+    await win.click('.h-running [aria-label="Stop stray"]');
     await until(() => win.evaluate(() => !!document.querySelector('.tile-notice')), 10000, 'a notice after Stop');
     const text = await win.locator('.tile-notice span').first().textContent();
     check('Stop names who holds the port', text.includes(`:${port} is held by node`) && /PID \d+/.test(text), text);

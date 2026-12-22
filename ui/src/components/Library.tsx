@@ -5,6 +5,7 @@ import { startApp } from '../tileRule';
 import { AppDrawer } from './AppDrawer';
 import { AppInspector } from './AppInspector';
 import { IconButton } from './icons';
+import { Btn, FilterField, LampWord, PageHead } from './parts';
 
 interface Props { host: Host; snap: Snapshot; loaded: boolean; onDone: () => void; onExit: () => void }
 
@@ -36,13 +37,15 @@ export function Library({ host, snap, loaded, onDone, onExit }: Props) {
   const finish = () => { setEditing(null); onDone(); };
 
   return (
-    <section className="library-view" aria-label="Manage apps">
+    <section className="library-view page" aria-label="Manage apps">
+      <PageHead title="Manage apps">
+        <Btn kind="q" onClick={onExit}>Done</Btn>
+        <Btn kind="pri" icon="plus" onClick={() => setEditing('new')}>Add app</Btn>
+      </PageHead>
       <div className="toolbar">
-        <input className="filter" type="search" placeholder="Filter apps" aria-label="Filter apps" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <FilterField label="Filter apps" hint="Filter by name, command, folder or port" value={query} onChange={setQuery} />
         <div className="toolbar-end">
-          <button onClick={onExit}>Done</button>
-          <button onClick={() => setShowGroups((s) => !s)} aria-expanded={showGroups}>Groups</button>
-          <button className="primary" onClick={() => setEditing('new')}>Add app</button>
+          <button className={showGroups ? 'tog on' : 'tog'} onClick={() => setShowGroups((s) => !s)} aria-expanded={showGroups}>Groups</button>
         </div>
       </div>
       {error && <p className="notice" role="alert">{error}</p>}
@@ -56,7 +59,7 @@ export function Library({ host, snap, loaded, onDone, onExit }: Props) {
           ))}
           <form className="inline-row" onSubmit={(e) => { e.preventDefault(); const n = groupName.trim(); if (n) act(async () => { await host.saveGroup({ name: n }); setGroupName(''); }); }}>
             <input value={groupName} onChange={(e) => setGroupName(e.target.value)} placeholder="New group name" aria-label="New group name" maxLength={40} />
-            <button type="submit" disabled={!groupName.trim()}>Add group</button>
+            <Btn type="submit" icon="plus" disabled={!groupName.trim()}>Add group</Btn>
           </form>
         </div>
       )}
@@ -64,31 +67,34 @@ export function Library({ host, snap, loaded, onDone, onExit }: Props) {
       {!loaded && !snap.apps.length
         ? <p className="empty-note reading" role="status">Reading your apps</p> // the first read has not landed: the library is unknown, not empty
         : !snap.apps.length
-        ? <div className="empty-note"><p>No apps yet. Add one, or start a dev server and PortPilot will notice it.</p><button className="primary" onClick={() => setEditing('new')}>Add app</button></div>
+        ? <div className="empty-note"><p>No apps yet. Add one, or start a dev server and PortPilot will notice it.</p><Btn kind="pri" icon="plus" onClick={() => setEditing('new')}>Add app</Btn></div>
         : !list.length
           ? <p className="empty-note">No app matches that filter.</p>
           : (
             <table className="ports library">
-              <thead><tr><th>App</th><th>Port</th><th>Group</th><th>Command</th><th /></tr></thead>
+              <thead><tr><th>App</th><th>Port</th><th>Group</th><th>Command</th><th><span className="sr">Actions</span></th></tr></thead>
               <tbody>
                 {list.map((a) => {
                   const live = snap.running[a.id];
                   const state = live ? 'running' : snap.crashed[a.id] ? 'crashed' : 'stopped';
+                  const port = live?.port ?? a.preferredPort;
+                  const group = groupName_(a);
                   return (
                     <tr key={a.id} data-app={a.id}>
-                      <td><span className="title"><span className={`dot ${state}`} aria-hidden="true" /><span className="name">{a.name}</span>
-                        {a.isFavorite && <span className="chip">starred</span>}</span></td>
-                      <td className="mono">{live?.port ?? a.preferredPort ? `:${live?.port ?? a.preferredPort}` : ''}</td>
-                      <td>{groupName_(a) || <span className="muted">none</span>}</td>
+                      <td className="who"><span className="title"><LampWord state={live ? 'up' : state === 'crashed' ? 'bad' : 'off'} word={state} />
+                        <button className="name" title={`Details of ${a.name}`} onClick={() => setInspect(a)}>{a.name}</button></span>
+                        <span className="who-s" aria-hidden="true">{port ? `:${port}` : 'no port'}{group ? `, ${group}` : ''}</span></td>
+                      <td className="port-c">{port ? <span className={`pt${live ? ' app' : ''}`}>:{port}</span> : <span className="noport">no port</span>}</td>
+                      <td className="group-c">{group || <span className="muted">No group</span>}</td>
                       <td className="mono cmd" title={a.command}>{a.command}</td>
                       <td className="row-acts">
                         <IconButton icon="star" label="Star" tip={a.isFavorite ? `Unstar ${a.name}` : `Star ${a.name}`} aria-pressed={!!a.isFavorite}
-                          filled={!!a.isFavorite} className={a.isFavorite ? 'on' : ''} onClick={() => act(() => host.toggleFavorite(a.id))} />
+                          filled={!!a.isFavorite} className={a.isFavorite ? 'bare on' : 'bare'} onClick={() => act(() => host.toggleFavorite(a.id))} />
+                        <Btn kind="q" className="x-details" title={`Details of ${a.name}`} onClick={() => setInspect(a)}>Details</Btn>
                         {live
-                          ? <IconButton icon="stop" label="Stop" tip={`Stop ${a.name}`} onClick={() => act(() => host.stopApp(a.id))} />
-                          : <IconButton icon="start" label="Start" tip={`Start ${a.name}`} onClick={() => act(() => startApp(host, a))} />}
-                        <IconButton icon="details" label="Details" tip={`Details for ${a.name}`} onClick={() => setInspect(a)} />
-                        <IconButton icon="edit" label="Edit" tip={`Edit ${a.name}`} onClick={() => setEditing(a)} />
+                          ? <Btn kind="q" icon="stop" className="x-run" title={`Stop ${a.name}`} onClick={() => act(() => host.stopApp(a.id))}>Stop</Btn>
+                          : <Btn kind="q" icon="start" className="x-run" title={`Start ${a.name}`} onClick={() => act(() => startApp(host, a))}>Start</Btn>}
+                        <Btn icon="edit" title={`Edit ${a.name}`} onClick={() => setEditing(a)}>Edit</Btn>
                       </td>
                     </tr>
                   );
@@ -114,8 +120,8 @@ function GroupRow({ name, count, onRename, onDelete }: { name: string; count: nu
         onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
       <small>{count} {count === 1 ? 'app' : 'apps'}</small>
       {armed
-        ? <><button className="danger" onClick={onDelete}>Delete group</button><button onClick={() => setArmed(false)}>Keep</button></>
-        : <IconButton icon="delete" label="Delete" tip={`Delete group ${name}`} onClick={() => setArmed(true)} />}
+        ? <><Btn className="danger" onClick={onDelete}>Delete group</Btn><Btn kind="q" onClick={() => setArmed(false)}>Keep</Btn></>
+        : <IconButton icon="delete" label="Delete" tip={`Delete group ${name}`} className="bare" onClick={() => setArmed(true)} />}
     </div>
   );
 }

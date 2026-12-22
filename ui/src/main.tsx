@@ -3,6 +3,8 @@ import { App } from './App';
 import { createHost } from './host';
 import { applyTheme, loadTheme } from './components/Settings';
 import { applyPrefs } from './prefs';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
 import './styles.css';
 
 applyPrefs();

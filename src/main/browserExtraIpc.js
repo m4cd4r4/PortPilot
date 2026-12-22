@@ -233,13 +233,18 @@ function setupBrowserExtraIpc(ipcMain, configStore, injected = {}) {
     return opened ? { success: true } : fail('OPEN_FAILED', 'The browser did not open the page.');
   }));
 
-  /** Bring a running profile's window forward; if every tab was closed, open its start page. */
-  ipcMain.handle('browser:show', guarded(async (name) => {
+  /**
+   * Bring a running profile's window forward; if every tab was closed, open its start page.
+   * `tabId` (from the home wall's live index) raises that tab when it is still open. Only a CDP
+   * target id shape is passed on: it ends up in a request path, so anything else is dropped.
+   */
+  ipcMain.handle('browser:show', guarded(async (name, tabId) => {
     if (!isPlainName(name)) return fail('BAD_ARGS', 'name is required.');
     const p = stored(name);
     const st = await run.profileStatus(configPath(), p, runDeps());
     if (st.state !== 'up') return fail('NOT_RUNNING', 'Start the profile first.');
-    const how = await show(p.port, p.url);
+    const tab = typeof tabId === 'string' && /^[A-Za-z0-9]{8,64}$/.test(tabId) ? tabId : undefined;
+    const how = await show(p.port, p.url, tab);
     return how ? { success: true, how } : fail('OPEN_FAILED', 'The browser did not respond. Stop it and start it again.');
   }));
 

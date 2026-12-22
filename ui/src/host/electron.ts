@@ -94,7 +94,11 @@ export function createElectronHost(kind: 'electron' | 'http' = 'electron'): Host
     async openUrl(url) { await api().openExternal(url); },
     async startBrowser(name) { await ok(api().browsers.start(name)); },
     async stopBrowser(name) { await ok(api().browsers.stop(name)); },
-    async showBrowser(name) { await ok(api().browsers.show(name)); },
+    async showBrowser(name, tabId) { await ok(tabId ? api().browsers.show(name, tabId) : api().browsers.show(name)); },
+    // A host without these calls (an older desktop behind the portal) has no wall and no fix log: empty, not an error.
+    async liveIndex() { return api().browsers.liveIndex ? (await ok(api().browsers.liveIndex())).byProfile || {} : {}; },
+    async liveGet(keys) { return api().browsers.liveGet && keys.length ? (await ok(api().browsers.liveGet(keys))).thumbs || {} : {}; },
+    async fixes() { return api().fixes?.list ? (await ok(api().fixes.list())).fixes || [] : []; },
     async killPort(port) { await ok(api().ports.kill(port)); },
     async releaseBrowser(name) { await ok(api().browsers.release(name)); },
     async saveBrowser(original, fields) { await ok(api().browsers.save(original, fields)); },

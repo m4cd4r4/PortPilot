@@ -27,10 +27,19 @@ async function freePorts(n) {
   return [...got];
 }
 
+/** PP_E2E_PATIENCE=3 waits three times as long on a busy machine, and says which waits needed it. */
+const PATIENCE = Math.max(1, Number(process.env.PP_E2E_PATIENCE) || 1);
 async function until(fn, ms = 20000, what = 'condition') {
-  const end = Date.now() + ms;
+  const from = Date.now();
+  const end = from + ms * PATIENCE;
   for (;;) {
-    try { const v = await fn(); if (v) return v; } catch { /* retry */ }
+    try {
+      const v = await fn();
+      if (v) {
+        if (Date.now() - from > ms) console.log(`slow: ${what} took ${Math.round((Date.now() - from) / 1000)} s (limit ${ms / 1000} s)`);
+        return v;
+      }
+    } catch { /* retry */ }
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
     await sleep(250);
   }

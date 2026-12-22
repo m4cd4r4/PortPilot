@@ -35,7 +35,7 @@
 
   /**
    * apps: the registered apps. roots: { appId: main repo folder } for the apps whose folder the
-   * host could read. Returns { appId: { key, name } }; an app with no folder has no entry.
+   * host could read. Returns { appId: { key, name, path } }; an app with no folder has no entry.
    * Order of evidence: the repo on disk, the parent app's project, a known repo that the folder
    * sits in or beside (`repo/web`, `repo-slug`), a repo named by a worktree-shaped pair of folders
    * (`shop/apps/web` and `shop-fix/apps/web`), the folder under a directory that holds known
@@ -126,7 +126,7 @@
     const out = {};
     for (const a of list) {
       const key = done.get(a.id) ? joined(done.get(a.id)) : '';
-      if (key) out[a.id] = { key, name: leaf(shown.get(key) || key) };
+      if (key) out[a.id] = { key, name: leaf(shown.get(key) || key), path: shown.get(key) || key };
     }
     return out;
   }
@@ -138,9 +138,11 @@
    * - An app in a group (set by hand) goes to that group.
    * - Otherwise it goes to its project, when the project has two or more rows to show.
    *   A project named like a group joins that group.
-   * - Everything else lands in one last section: "Other", or "All apps" when it is the only one.
-   * Sections with something running or crashed come first, "Other" included; then groups in their
-   * saved order, projects by name, and "Other" last.
+   * - Everything else lands in one last section: "Folders with one app", or "All apps" when it is the only one.
+   * - A crashed app is lifted out of its section into "Crashed", at the top. It still counts towards
+   *   its project's two rows, so a crash does not break the project's section up.
+   * After "Crashed", sections with something running come first, then groups in their saved order and
+   * projects by name. The single apps are always last.
    */
   function sections(cards, groups, projects) {
     const list = Array.isArray(cards) ? cards : [];
@@ -161,26 +163,32 @@
       byProject.get(p.key).cards.push(c);
     }
     const isActive = (cs) => cs.some((c) => c.state !== 'stopped');
+    const crashed = list.filter((c) => c.state === 'crashed');
+    const well = (cs) => cs.filter((c) => c.state !== 'crashed');
     const out = [];
     for (const g of gs) {
-      const cs = byGroup.get(g.id);
+      const cs = well(byGroup.get(g.id));
       if (cs.length) out.push({ id: g.id, name: g.name, kind: 'group', cards: cs, active: isActive(cs) });
     }
     const projectRows = [];
     for (const [key, p] of byProject) {
       if (clusters().clusterCards(p.cards).length < 2) { rest.push(...p.cards); continue; }
-      projectRows.push({ id: `p:${key}`, name: p.name, kind: 'project', cards: p.cards, active: isActive(p.cards) });
+      const cs = well(p.cards);
+      if (cs.length) projectRows.push({ id: `p:${key}`, name: p.name, path: proj[cs[0].app.id].path || '', kind: 'project', cards: cs, active: isActive(cs) });
     }
     projectRows.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     out.push(...projectRows);
-    if (rest.length) {
+    // Array.prototype.sort is stable: within "active" and within "quiet" the order above is kept.
+    out.sort((a, b) => Number(b.active) - Number(a.active));
+    if (crashed.length) out.unshift({ id: 'crashed', name: 'Crashed', kind: 'crashed', cards: crashed, active: true });
+    const single = well(rest);
+    if (single.length) {
       // The single apps keep the order the cards came in (best state first, then name).
       const order = new Map(list.map((c, i) => [c.app.id, i]));
-      rest.sort((a, b) => order.get(a.app.id) - order.get(b.app.id));
-      out.push({ id: '', name: out.length ? 'Other' : 'All apps', kind: 'rest', cards: rest, active: isActive(rest) });
+      single.sort((a, b) => order.get(a.app.id) - order.get(b.app.id));
+      out.push({ id: '', name: out.length ? 'Folders with one app' : 'All apps', kind: 'rest', cards: single, active: isActive(single) });
     }
-    // Array.prototype.sort is stable: within "active" and within "quiet" the order above is kept.
-    return out.sort((a, b) => Number(b.active) - Number(a.active));
+    return out;
   }
 
   /** Latest start or stop per app, in ms, from run history: { appId: ms }. */

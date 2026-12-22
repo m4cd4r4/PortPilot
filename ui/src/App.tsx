@@ -1,12 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { every } from './poll';
 import type { Host, Snapshot } from './host';
 import { tally, type Alert, type View } from './model';
 import { TopBar } from './components/TopBar';
-import { Sidebar } from './components/Sidebar';
-import { usePrefs } from './prefs';
 import { Home } from './components/Home';
-import { Palette } from './components/Palette';
 import { Localhost } from './components/Localhost';
 import { History } from './components/History';
 import { Browsers } from './components/Browsers';
@@ -46,7 +43,9 @@ export function App({ host }: { host: Host }) {
   const [snap, setSnap] = useState<Snapshot>(EMPTY);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  /** The home search field: Ctrl+K goes home and puts the cursor in it. */
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [focusAsk, setFocusAsk] = useState(0);
   /** Logs opened from a crash toast, over whichever screen is showing. */
   const [logsFor, setLogsFor] = useState<string | null>(null);
   /** Why a bell action (Restart, Dismiss) failed; cleared by the next one. */
@@ -74,14 +73,20 @@ export function App({ host }: { host: Host }) {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setPaletteOpen((o) => !o);
+        setView('home');
+        setFocusAsk((n) => n + 1);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [setView]);
+  // After the switch to Home has rendered, the field exists: focus it and select what was typed.
+  useEffect(() => {
+    if (!focusAsk) return;
+    searchRef.current?.focus();
+    searchRef.current?.select();
+  }, [focusAsk]);
 
-  const prefs = usePrefs();
   useEffect(() => {
     syncTitleBar();
     const mo = new MutationObserver(syncTitleBar);
@@ -90,7 +95,7 @@ export function App({ host }: { host: Host }) {
     window.addEventListener('resize', syncTitleBar);
     mq.addEventListener('change', syncTitleBar);
     return () => { mo.disconnect(); window.removeEventListener('resize', syncTitleBar); mq.removeEventListener('change', syncTitleBar); };
-  }, [prefs.nav]);
+  }, []);
   const t = useMemo(() => tally(snap), [snap]);
   const thumbs = useThumbs(host);
 
@@ -113,15 +118,13 @@ export function App({ host }: { host: Host }) {
     : undefined;
 
   return (
-    <div className="shell" data-nav={prefs.nav}>
-      <Sidebar view={view} onView={setView} onSearch={() => setPaletteOpen(true)} alerts={t.alerts} onAlert={onAlert} onOpenPortal={onOpenPortal} />
+    <div className="shell">
       <div className="col">
-        <TopBar view={view} onView={setView} onSearch={() => setPaletteOpen(true)} alerts={t.alerts} onAlert={onAlert} onOpenPortal={onOpenPortal} />
-        <div className="dragbar" aria-hidden="true" />
+        <TopBar view={view} onView={setView} alerts={t.alerts} onAlert={onAlert} onOpenPortal={onOpenPortal} />
         <main className="main" id="main">
           {error && <p className="notice" role="alert">Could not read PortPilot state: {error}</p>}
           {notice && <p className="notice" role="alert">{notice}</p>}
-          {view === 'home' && <Home host={host} onDone={refresh} t={t} loaded={loaded} onView={setView} onPorts={toPorts} onOpenItem={openItem} snap={snap} thumbs={thumbs} />}
+          {view === 'home' && <Home host={host} onDone={refresh} loaded={loaded} onView={setView} onPorts={toPorts} onOpenItem={openItem} snap={snap} searchRef={searchRef} />}
           {view === 'localhost' && <Localhost host={host} snap={snap} loaded={loaded} thumbs={thumbs} onDone={refresh} manage={manage} onManage={setManage} inspectId={focus?.kind === 'app' ? focus.id : undefined} onPorts={toPorts} />}
           {view === 'history' && <History host={host} />}
           {view === 'scenes' && <Scenes host={host} snap={snap} onDone={refresh} />}
@@ -130,8 +133,6 @@ export function App({ host }: { host: Host }) {
           {view === 'browsers' && <Browsers host={host} snap={snap} onDone={refresh} editName={focus?.kind === 'browser' ? focus.id : undefined} onPorts={toPorts} />}
         </main>
       </div>
-      <Palette open={paletteOpen} onClose={() => setPaletteOpen(false)} host={host} snap={snap}
-        view={view} onView={setView} onDone={refresh} />
       <CrashToasts host={host} onRestart={restart} onLogs={setLogsFor} />
       {logsApp && <AppInspector host={host} app={logsApp} port={snap.running[logsApp.id]?.port} running={!!snap.running[logsApp.id]}
         crashed={!!snap.crashed[logsApp.id]} onClose={() => setLogsFor(null)} />}

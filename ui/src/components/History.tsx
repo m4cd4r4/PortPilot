@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { every } from '../poll';
 import type { HistoryData, Host, Run } from '../host';
-import { runView } from '../legacy';
+import { runView, starterOf } from '../legacy';
+import { clockOf } from '../lane';
 import { dayOf } from '../model';
-import { IconButton } from './icons';
+import { Btn, FilterField, LampWord, PageHead, type LampState } from './parts';
 import { BrowserHistory } from './BrowserHistory';
 
 interface Props { host: Host }
 
-const GLYPH = { running: '●', crashed: '✕', stopped: '○' } as const;
-const WORD = { running: 'running', crashed: 'crashed', stopped: 'ended' } as const;
-
+const LAMP: Record<string, [LampState, string]> = { running: ['up', 'running'], crashed: ['bad', 'crashed'], stopped: ['off', 'ended'] };
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 type Kind = 'apps' | 'browsers';
 const KIND_KEY = 'portpilot-history-kind';
 const readKind = (): Kind => { try { return localStorage.getItem(KIND_KEY) === 'browsers' ? 'browsers' : 'apps'; } catch { return 'apps'; } };
@@ -20,12 +20,10 @@ export function History({ host }: Props) {
   const [kind, setKindState] = useState<Kind>(readKind);
   const setKind = (k: Kind) => { setKindState(k); try { localStorage.setItem(KIND_KEY, k); } catch { /* private mode */ } };
   const kindSwitch = (
-    <div className="toolbar-end">
-      <div className="seg small" role="group" aria-label="History of">
-        {(['apps', 'browsers'] as const).map((k) => (
-          <button key={k} aria-pressed={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k === 'apps' ? 'Apps' : 'Browsers'}</button>
-        ))}
-      </div>
+    <div className="seg small" role="group" aria-label="History of">
+      {(['apps', 'browsers'] as const).map((k) => (
+        <button key={k} aria-pressed={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k === 'apps' ? 'Apps' : 'Browsers'}</button>
+      ))}
     </div>
   );
   return kind === 'browsers' ? <BrowserHistory host={host} kindSwitch={kindSwitch} /> : <AppHistory host={host} kindSwitch={kindSwitch} />;
@@ -98,43 +96,55 @@ function AppHistory({ host, kindSwitch }: Props & { kindSwitch: ReactNode }) {
     }
   };
 
+  const row = (r: Run) => {
+    const live = data.live.includes(r.id);
+    const state = rv.runStateOf(r, live);
+    const st = live ? 'running' : state.state === 'crashed' ? 'crashed' : 'stopped';
+    const name = rv.labelOf(r);
+    const url = shots[r.id];
+    const by = starterOf(r.startedBy);
+    const when = rv.formatWhen(r);
+    const ended = live ? 'Running' : st === 'crashed' ? `Crashed${state.reason ? `, ${state.reason}` : ''}` : cap(state.reason || 'stopped');
+    return (
+      <li key={r.id} className="run t-hist" data-run={r.id}>
+        <LampWord state={LAMP[st][0]} word={LAMP[st][1]} />
+        <div className="shot small">{url ? <img src={url} alt="" loading="lazy" /> : <span className="letter" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>}</div>
+        <div className="title"><span className="name">{name}</span>{r.git?.branch && <span className="branch">{r.git.branch}</span>}
+          {r.page?.title && r.page.title !== name && <span className="note" title={r.page.title}>{r.page.title}</span>}</div>
+        <div className="sub">
+          <span className={`pt${live ? ' app' : ''}`}>{r.port ? `:${r.port}` : ''}</span>
+          <span className="when" title={when}>{live ? `${clockOf(when)} now` : clockOf(when).replace(/ -$/, '')}</span>
+          <span className={`stat ${st}`}>{ended}</span>
+          <span className="by">{by.word && <><span className="sr">started by </span>{by.word}</>}</span>
+        </div>
+        <div className="acts">
+          {live && r.port && <Btn icon="open" title={`Open localhost:${r.port}`} onClick={() => host.openUrl(`http://localhost:${r.port}`)}>Open</Btn>}
+          {!live && data.startable.includes(r.id) && <Btn icon="again" title={`Start ${name} again`} disabled={busy === r.id} aria-busy={busy === r.id || undefined} onClick={() => startAgain(r)}>Start again</Btn>}
+        </div>
+      </li>
+    );
+  };
+
   return (
-    <section className="history-view" aria-label="History">
+    <section className="history-view page" aria-label="History">
+      <PageHead title="History" />
       <div className="toolbar">
-        <input className="filter" type="search" placeholder="Filter runs by app, branch, page or commit" aria-label="Filter runs" value={query} onChange={(e) => setQuery(e.target.value)} />
         {kindSwitch}
+        <FilterField label="Filter runs" hint="Filter by app, branch, page or commit" value={query} onChange={setQuery} />
       </div>
       {error && <p className="notice" role="alert">{error}</p>}
       {loaded && !days.length && <p className="empty-note">{query ? 'No run matches that filter.' : 'No runs yet. Start an app and it shows up here.'}</p>}
-      {days.map((d) => (
-        <section key={d.day} aria-label={d.day}>
-          <h3 className="group-h">{d.day}<small>{d.runs.length}</small></h3>
-          <ul className="timeline cards rows">
-            {d.runs.map((r) => {
-              const live = data.live.includes(r.id);
-              const state = rv.runStateOf(r, live);
-              const canRestart = !live && data.startable.includes(r.id);
-              const url = shots[r.id];
-              const st = live ? 'running' : state.state === 'crashed' ? 'crashed' : 'stopped';
-              return (
-                <li key={r.id} className="run card" data-run={r.id}>
-                  <div className="shot small">{url ? <img src={url} alt="" loading="lazy" /> : <span className="letter" aria-hidden="true">{rv.labelOf(r).slice(0, 1).toUpperCase()}</span>}</div>
-                  <div className="meta">
-                    <div className="title"><span className={`stat ${st}`}><span aria-hidden="true">{GLYPH[st]}</span> {WORD[st]}</span><span className="name">{rv.labelOf(r)}</span>
-                      {r.git?.branch && <span className="branch">{r.git.branch}</span>}</div>
-                    <div className="sub"><span className="port">{r.port ? `:${r.port}` : ''}</span><span className="when">{rv.formatWhen(r).replace(/ -$/, '')}</span>{!live && state.reason && <span>{state.reason}</span>}{rv.startedByLabel(r.startedBy) && <span className="by" title={rv.startedByLabel(r.startedBy)}>{rv.startedByLabel(r.startedBy)}</span>}</div>
-                    {r.page?.title && r.page.title !== rv.labelOf(r) && <div className="sub"><span className="note">{r.page.title}</span></div>}
-                  </div>
-                  <div className="acts shown">
-                    {live && r.port && <IconButton icon="open" label="Open" tip={`Open localhost:${r.port}`} onClick={() => host.openUrl(`http://localhost:${r.port}`)} />}
-                    {canRestart && <IconButton icon="again" label="Start again" tip={`Start ${rv.labelOf(r)} again`} busy={busy === r.id} onClick={() => startAgain(r)} />}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+      {days.length > 0 && (
+        <div className="tbl">
+          <div className="th t-hist" aria-hidden="true"><span /><span className="th-pic" /><span>App</span><span>Port</span><span>Time</span><span>How it ended</span><span className="th-by">Started by</span></div>
+          {days.map((d) => (
+            <section key={d.day} aria-label={d.day}>
+              <div className="gr"><h3 className="group-h">{d.day}<small>{d.runs.length}</small></h3></div>
+              <ul className="timeline">{d.runs.map(row)}</ul>
+            </section>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

@@ -1,4 +1,5 @@
-import type { Profile, Run, Snapshot } from './host';
+import type { Conflict, Fix, LiveRef, Profile, Run, Snapshot } from './host';
+import { agoWords } from './lane';
 import { cards, type Card } from './model';
 
 export const RECENT_ROWS = 8;
@@ -40,3 +41,96 @@ export function homeLists(snap: Snapshot, runs: Run[]): HomeLists {
   const rest = snap.profiles.filter((p) => p.state !== 'up').sort(byUse);
   return { running, recent, browsers: [...up, ...rest.slice(0, Math.max(0, BROWSER_ROWS - up.length))], open: up.length };
 }
+
+// ---- The live wall ----------------------------------------------------------------------------
+
+export interface WallTile {
+  profile: Profile;
+  /** "claude 3f2a" while a Claude session holds the profile, else null. */
+  owner: string | null;
+  /** The picture's index entry, when there is one. */
+  shot: { key: string; at: number; title: string; host: string; tabId?: string } | null;
+  /** Why there is no picture: shown on the tile in place of one. */
+  off: string | null;
+}
+
+const OFF_WHY: Record<string, string> = {
+  setting: 'Pictures off for this profile',
+  default: 'Pictures off: this profile looks private (mail, payments or a bank). Turn them on in Browsers.',
+  site: 'Not pictured: a mail, chat or payment page is in front',
+};
+
+/** The owner line of a leased profile: "claude" and the first four characters of its session. */
+export const ownerOf = (p: Profile): string | null =>
+  p.leasedTo ? `claude${p.leasedTo.session ? ` ${p.leasedTo.session.slice(0, 4)}` : ''}` : null;
+
+/** Every open profile, Claude's first with each session's side by side, then most recently used; each with its picture or the reason it has none. */
+export function wallTiles(profiles: Profile[], live: Record<string, LiveRef>): WallTile[] {
+  const up = profiles.filter((p) => p.state === 'up');
+  // A session sits where its most recently used profile puts it, and its other profiles follow.
+  const session = (p: Profile) => (p.leasedTo ? p.leasedTo.session || p.leasedTo.by : '');
+  const latest = new Map<string, number>();
+  for (const p of up) latest.set(session(p), Math.max(latest.get(session(p)) || 0, when(p.lastUsed)));
+  up.sort((a, b) => Number(!!b.leasedTo) - Number(!!a.leasedTo) || latest.get(session(b))! - latest.get(session(a))!
+    || session(a).localeCompare(session(b)) || when(b.lastUsed) - when(a.lastUsed) || a.name.localeCompare(b.name));
+  return up.map((profile) => {
+    const ref = live[profile.name];
+    const off = ref && ref.off ? OFF_WHY[ref.why] || OFF_WHY.setting : null;
+    const shot = ref && !ref.off ? { key: ref.key, at: ref.at, title: ref.title, host: ref.host, tabId: ref.tabId } : null;
+    return { profile, owner: ownerOf(profile), shot, off };
+  });
+}
+
+/** The wall's heading never says Claude has a browser open that a person opened. */
+export const wallHeading = (tiles: WallTile[]): string =>
+  tiles.length && tiles.every((t) => t.owner) ? 'Claude is using these' : 'Open browsers';
+
+/** "12 s ago" from the newest picture; empty when there is none. */
+export function wallUpdated(tiles: WallTile[], now = Date.now()): string {
+  const at = Math.max(0, ...tiles.map((t) => t.shot?.at || 0));
+  if (!at) return '';
+  const s = Math.max(0, Math.round((now - at) / 1000));
+  return s < 60 ? `${s} s ago` : `${Math.round(s / 60)} min ago`;
+}
+
+// ---- What PortPilot fixed by itself -------------------------------------------------------------
+
+const agoText = (at: number, now: number) => agoWords(new Date(at).toISOString(), now);
+
+/**
+ * The note a running or crashed app's row carries: the newest fix PortPilot made to that app, as long
+ * as nobody has started it by hand since (a fix older than the app's latest start belongs to an
+ * earlier run). `undo` is set only where the fix can be undone from the row: a restart is undone
+ * with Stop, and only while the restarted app is still up.
+ */
+export function fixNote(appId: string, fixes: Fix[], lastStart: string | undefined, running: boolean, now = Date.now()):
+  { text: string; detail: string; undo: 'stop' | null } | null {
+  const started = Date.parse(lastStart || '') || 0;
+  // The restart itself records a start a moment after the fix; allow for that.
+  const f = fixes.find((x) => x.appId === appId && (x.kind === 'restart' || x.kind === 'leftover') && x.at + 30000 >= started);
+  if (!f) return null;
+  const failed = f.kind === 'restart' && /^Tried/.test(f.detail || '');
+  const when = agoText(f.at, now);
+  const text = f.kind === 'leftover'
+    ? `cleared a leftover copy off its port${when ? ` ${when}` : ''}`
+    : failed ? `crashed again right after a restart${when ? ` ${when}` : ''}` : `restarted after a crash${when ? ` ${when}` : ''}`;
+  return { text, detail: f.detail || '', undo: f.kind === 'restart' && !failed && running && f.undo === 'stop' ? 'stop' : null };
+}
+
+/** One line per fix for "See all": what was fixed, to what, and when. */
+export function fixLines(fixes: Fix[], names: Map<string, string>, now = Date.now()): Array<{ key: string; text: string; when: string }> {
+  return fixes.map((f, i) => ({
+    key: `${f.kind}-${f.at}-${i}`,
+    text: f.detail || `${f.kind} ${f.appId ? names.get(f.appId) || f.appId : f.profile || ''}`.trim(),
+    when: agoText(f.at, now),
+  }));
+}
+
+/** The fixes made since midnight, for the count on Home and the list it opens. */
+export function fixedToday(fixes: Fix[], now = Date.now()): Fix[] {
+  const midnight = new Date(now).setHours(0, 0, 0, 0);
+  return fixes.filter((f) => f.at >= midnight);
+}
+
+/** Ports an app wants and something else holds: each port once, however many apps want it. */
+export const conflictPorts = (conflicts: Conflict[]): number => new Set(conflicts.map((c) => c.port)).size;

@@ -147,6 +147,22 @@ async function setup(fields = {}) {
 }
 
 (async () => {
+  await t('pickTab: Show raises the tab the wall pictured, else the first page, never a worker', () => {
+    const list = [
+      { id: 'SW1', type: 'service_worker', webSocketDebuggerUrl: 'ws://sw' },
+      { id: 'AAA11111', type: 'page', webSocketDebuggerUrl: 'ws://a' },
+      { id: 'BBB22222', type: 'page', webSocketDebuggerUrl: 'ws://b' },
+      { id: 'CCC33333', type: 'page' }, // no socket: cannot be raised
+    ];
+    assert.strictEqual(cdp.pickTab(list, 'BBB22222').id, 'BBB22222', 'the named tab');
+    assert.strictEqual(cdp.pickTab(list, 'GONE0000').id, 'AAA11111', 'a closed tab falls back to the first page');
+    assert.strictEqual(cdp.pickTab(list).id, 'AAA11111', 'no tab id: the first page');
+    assert.strictEqual(cdp.pickTab(list, 'CCC33333').id, 'AAA11111', 'a page with no socket is skipped');
+    assert.strictEqual(cdp.pickTab(list, 'SW1').id, 'AAA11111', 'a worker is never raised');
+    assert.strictEqual(cdp.pickTab([{ id: 'SW1', type: 'service_worker', webSocketDebuggerUrl: 'ws://sw' }], 'SW1'), null);
+    assert.strictEqual(cdp.pickTab(null, 'x'), null, 'no answer from CDP');
+  });
+
   console.log('\n=== browser run: start ===\n');
 
   await t('start launches with the debug port, its own user-data-dir and the start URL; reports up with the pid', async () => {

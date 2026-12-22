@@ -56,9 +56,21 @@ export interface Snapshot {
   crashed: Record<string, { exitCode?: number | null; at?: number; port?: number | null }>;
   conflicts: Conflict[];
   profiles: Profile[];
-  /** listeners on the machine, for the palette's "free port" commands */
+  /** listeners on the machine, for the home search's Port results */
   ports: PortRow[];
 }
+
+/**
+ * One profile in the live wall index (src/core/browserLiveThumbs.js): a picture of its front tab, or
+ * why there is none ('setting': switched off for the profile; 'default': looks sensitive; 'site': a
+ * mail, chat or payment page is in front).
+ */
+export type LiveRef =
+  | { off?: false; key: string; at: number; title: string; host: string; tabId?: string }
+  | { off: true; why: 'setting' | 'default' | 'site' };
+
+/** One thing PortPilot fixed by itself (src/core/autoFix.js recordFix), newest first, last 24 h. */
+export interface Fix { kind: 'restart' | 'lease' | 'leftover' | string; at: number; appId?: string; profile?: string; detail?: string; undo?: string; exitCode?: number }
 
 /** One entry of the cheap thumbnail index: the key names the pixels, `live` says it is a fresh capture. */
 export interface ThumbRef { key: string; at: number; live: boolean }
@@ -106,8 +118,14 @@ export interface Host {
   openUrl(url: string): Promise<void>;
   startBrowser(name: string): Promise<void>;
   stopBrowser(name: string): Promise<void>;
-  /** Bring a running profile's window forward; opens its start page if every tab was closed. */
-  showBrowser(name: string): Promise<void>;
+  /** Bring a running profile's window forward (onto `tabId` when it is still open); opens its start page if every tab was closed. */
+  showBrowser(name: string, tabId?: string): Promise<void>;
+  /** The live wall: profile name -> picture ref or why there is none. Asking keeps the pictures coming. */
+  liveIndex(): Promise<Record<string, LiveRef>>;
+  /** key -> data URL for the keys still held. */
+  liveGet(keys: string[]): Promise<Record<string, string>>;
+  /** What PortPilot fixed by itself in the last 24 h, newest first. */
+  fixes(): Promise<Fix[]>;
   /** End a lease; the browser keeps running. */
   releaseBrowser(name: string): Promise<void>;
   /** Add (original null) or edit a profile. Rejects with the host's plain-English reason. */

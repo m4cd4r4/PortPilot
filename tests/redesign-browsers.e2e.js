@@ -83,7 +83,7 @@ async function main() {
     check('the purpose shows on the card', (await card('shop').locator('.purpose').textContent()) === 'Shop admin');
     const chips = await card('shop').locator('.chip').allTextContents();
     check('three account chips and a +1 for the rest', chips.length === 4 && chips[0] === 'Squarespace · owner@shop.example.com' && chips[3] === '+1', chips.join(' | '));
-    check('stopped profiles sort under Stopped', (await group('shop')) === 'stopped');
+    check('a closed profile reads stopped', (await group('shop')) === 'stopped');
 
     console.log('step: start real Brave from the card');
     await card('blog').hover();
@@ -108,17 +108,17 @@ async function main() {
     await until(async () => (await tabUrls(pBlog)).some((u) => isPage(u, 'importData')), 15000, 'import page open in the profile');
     check('Import passwords opens Brave\'s own import page', true);
 
-    console.log('step: Open after every tab is closed');
+    console.log('step: Show after every tab is closed');
     const pages = async (port) => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).filter((t) => t.type === 'page');
     for (const t of await pages(pBlog)) await fetch(`http://127.0.0.1:${pBlog}/json/close/${t.id}`);
     await until(async () => (await pages(pBlog)).length === 0, 15000, 'every tab closed');
     check('the browser keeps running with no tab open', await isUp(pBlog));
-    await card('blog').getByRole('button', { name: 'Open', exact: true }).click();
-    await until(async () => (await pages(pBlog)).length === 1, 15000, 'Open made a tab');
-    check('Open on a running profile with no tab opens its start page', (await pages(pBlog))[0].url === 'about:blank');
-    await card('blog').getByRole('button', { name: 'Open', exact: true }).click();
+    await card('blog').getByRole('button', { name: 'Show', exact: true }).click();
+    await until(async () => (await pages(pBlog)).length === 1, 15000, 'Show made a tab');
+    check('Show on a running profile with no tab opens its start page', (await pages(pBlog))[0].url === 'about:blank');
+    await card('blog').getByRole('button', { name: 'Show', exact: true }).click();
     await h.sleep(1000);
-    check('Open with a tab already there raises it and adds none', (await pages(pBlog)).length === 1);
+    check('Show with a tab already there raises it and adds none', (await pages(pBlog)).length === 1);
 
     console.log('step: lease and Release');
     const sid = 'abcd-1234-e2e';
@@ -168,7 +168,7 @@ async function main() {
       }
     }
     const heads = await win.locator('.group-h').allTextContents();
-    check('grouped mode heads each state', heads.length === 3 && heads[0].startsWith('Open') && heads[1].startsWith('Port blocked') && heads[2].startsWith('Stopped'), heads.join(' | '));
+    check('grouped mode heads each state', heads.length === 3 && heads[0].startsWith('Open') && heads[1].startsWith('Port blocked') && heads[2].startsWith('Closed'), heads.join(' | '));
     check('and every profile is still listed', (await win.locator('.bcard').count()) === 3);
     await win.fill('input[aria-label="Filter profiles"]', 'owner@shop');
     await until(() => win.locator('.bcard').count().then((n) => n === 1), 5000, 'filtered by account');
@@ -189,7 +189,8 @@ async function main() {
     await win.fill('input[aria-label="Account 1 username"]', 'macdara');
     await win.click('.drawer button[type="submit"]');
     await until(() => card('newbie').count().then((n) => n === 1), 15000, 'new card');
-    check('Add creates the profile with its account chip', (await card('newbie').locator('.chip').textContent()) === 'Upwork · macdara');
+    const accts = card('newbie').locator('.accts');
+    check('Add creates the profile with its account: the place in the row, the username in its tooltip', (await accts.textContent()) === 'Signed in to Upwork' && (await accts.getAttribute('title')) === 'Upwork · macdara', await accts.textContent());
     const stored = JSON.parse(fs.readFileSync(world.configPath, 'utf8')).browserProfiles.find((p) => p.name === 'newbie');
     check('only labels are stored for an account', JSON.stringify(stored.accounts) === JSON.stringify([{ platform: 'Upwork', username: 'macdara' }]), JSON.stringify(stored.accounts));
 
@@ -199,7 +200,7 @@ async function main() {
     await win.click('role=button[name="Remove account 1"]');
     await win.click('.drawer button[type="submit"]');
     await until(async () => (await card('newbie').locator('.purpose').textContent()) === 'Renamed purpose', 15000, 'edit saved');
-    check('Edit saves and a removed account leaves no chip', (await card('newbie').locator('.chip').count()) === 0);
+    check('Edit saves and a removed account leaves the row', (await accts.textContent()) === 'None listed', await accts.textContent());
 
     await card('newbie').getByRole('button', { name: 'Edit', exact: true }).click();
     await win.waitForSelector('.drawer');
