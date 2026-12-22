@@ -226,7 +226,7 @@ async function cdp(port) {
       await j.tab('Browsers');
       const before = await cdp(alphaPort);
       await bcard('alpha').hover();
-      await bcard('alpha').getByRole('button', { name: 'Open', exact: true }).click();
+      await bcard('alpha').getByRole('button', { name: 'Show', exact: true }).click();
       await h.sleep(1500);
       const after = await cdp(alphaPort);
       j.check('the page count is unchanged', before && after && after.pages === before.pages, `${before && before.pages} -> ${after && after.pages}`);

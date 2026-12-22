@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, CSSProperties } from 'react';
+import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react';
 import type { Run } from '../host';
 import { laneOf } from '../lane';
 import { Icon, type IconName } from './icons';
@@ -12,6 +12,26 @@ export function Lamp({ state, label, quiet }: { state: LampState; label?: string
   return quiet
     ? <span className={`lamp ${state}`} aria-hidden="true" />
     : <span className={`lamp ${state}`} role="img" aria-label={word} title={word} />;
+}
+
+/** A lamp whose state is also a hidden word, for a row or tile that is read as one line. */
+export function LampWord({ state, word }: { state: LampState; word: string }) {
+  return <><span className={`lamp ${state}`} aria-hidden="true" title={word.charAt(0).toUpperCase() + word.slice(1)} /><span className="sr">{word} </span></>;
+}
+
+/** A page's title with its main button at the far end. */
+export function PageHead({ title, children }: { title: string; children?: ReactNode }) {
+  return <header className="ptitle"><h1>{title}</h1>{children && <div className="ptitle-acts">{children}</div>}</header>;
+}
+
+/** The filter field of a list page. */
+export function FilterField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="flt">
+      <Icon name="search" size={15} />
+      <input className="filter" type="search" placeholder={label} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
 }
 
 /** An app's last 24 hours, left to right: one block per run, the live one brighter, a red tick at a crash. */

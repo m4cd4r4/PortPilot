@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type RefObject } from 'react';
-import type { Fix, Host, Profile, Snapshot } from '../host';
+import type { Host, Profile, Snapshot } from '../host';
 import type { Card, View } from '../model';
 import { conflictPorts, fixLines, fixNote, fixedToday, homeLists, lastRuns, wallHeading, wallTiles, wallUpdated, type WallTile } from '../homeModel';
 import { runsByApp, upFor } from '../lane';
@@ -7,7 +7,7 @@ import { runView } from '../legacy';
 import { search, trySearches, type Hit } from '../search';
 import { appBlockedNow, noticeOf, openApp as openAppRule, openBrowser, profileBlocked, type TileNotice } from '../tileRule';
 import { useLiveWall } from '../useLiveWall';
-import { useRuns } from '../useRuns';
+import { useFixes, useRuns } from '../useRuns';
 import { Icon, type IconName } from './icons';
 import { Btn, Counts, Lamp, Lane, type LampState } from './parts';
 import { TileNoticeLine } from './TileNoticeLine';
@@ -44,19 +44,13 @@ export function Home({ host, snap, loaded, onDone, onView, onPorts, onOpenItem, 
   /** A first press on Stop it: which result, what it named (its sub carries the PID), and when. */
   const [armed, setArmed] = useState<Armed | null>(null);
   const [notice, setNotice] = useState<TileNotice | null>(null);
-  const [fixes, setFixes] = useState<Fix[]>([]);
   const [whyOpen, setWhyOpen] = useState('');
   const [allFixes, setAllFixes] = useState(false);
   const wall = useLiveWall(host);
 
   const runs = useRuns(host, snap);
 
-  // The fix log rides on every snapshot: a fix is always followed by a change PortPilot announces.
-  useEffect(() => {
-    let off = false;
-    host.fixes().then((f) => { if (!off) setFixes(f); }).catch(() => { /* no fix log: no notes */ });
-    return () => { off = true; };
-  }, [host, snap]);
+  const fixes = useFixes(host, snap);
 
   const started = useMemo(() => lastRuns(runs), [runs]);
   const { running: live } = useMemo(() => homeLists(snap, runs), [snap, runs]);

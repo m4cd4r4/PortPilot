@@ -77,11 +77,11 @@ export const STALE_MS = 5 * 60 * 1000;
 
 export type BrowserGroup = 'inuse' | 'open' | 'blocked' | 'stopped';
 export interface BrowserCard { profile: Profile; group: BrowserGroup }
-export const BROWSER_GROUPS: Array<{ id: BrowserGroup; label: string }> = [
-  { id: 'inuse', label: 'In use' },
-  { id: 'open', label: 'Open' },
-  { id: 'blocked', label: 'Port blocked' },
-  { id: 'stopped', label: 'Stopped' },
+/** The page's sections. A profile in use is an open one: who holds it has its own column. */
+export const BROWSER_GROUPS: Array<{ id: string; label: string; has: BrowserGroup[] }> = [
+  { id: 'open', label: 'Open', has: ['inuse', 'open'] },
+  { id: 'blocked', label: 'Port blocked', has: ['blocked'] },
+  { id: 'closed', label: 'Closed', has: ['stopped'] },
 ];
 
 /** Where a profile sits: leased to a session, running free, its port held by something else, or stopped. */

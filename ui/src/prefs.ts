@@ -21,15 +21,14 @@ export const gridClass = (v: ListView) => (v === 'cards' ? 'tiles' : v === 'tile
 export const showsShot = (v: ListView) => v === 'cards' || v === 'tiles';
 export type Density = 'cozy' | 'tight';
 export type Thumbs = 'off' | 'peek' | 'inline';
-export type StatusStyle = 'dot' | 'glyph';
 
 /** `view` is the Apps list, `browserView` the Browsers list. */
-/** A saved `nav` (sidebar or top bar) from before the one-header home is ignored. */
-export interface Prefs { accent: AccentId; view: AppView; browserView: ListView; density: Density; thumbs: Thumbs; status: StatusStyle; grouping: boolean }
+/** A saved `nav` (sidebar or top bar) or `status` (dot or word: lamps replaced both) is ignored. */
+export interface Prefs { accent: AccentId; view: AppView; browserView: ListView; density: Density; thumbs: Thumbs; grouping: boolean }
 
 const KEY = 'portpilot-ui-prefs';
 /** Violet for anyone who has not picked an accent; a saved one always wins. */
-const DEFAULTS: Prefs = { accent: 'violet', view: 'rows', browserView: 'rows', density: 'tight', thumbs: 'peek', status: 'glyph', grouping: true };
+const DEFAULTS: Prefs = { accent: 'violet', view: 'rows', browserView: 'rows', density: 'tight', thumbs: 'peek', grouping: true };
 
 const isView = (v: unknown): v is ListView => VIEWS.some((x) => x.v === v);
 
@@ -47,7 +46,6 @@ export function parsePrefs(raw: string | null): Prefs {
     if (isView(j.browserView)) out.browserView = j.browserView;
     if (j.density === 'cozy' || j.density === 'tight') out.density = j.density;
     if (j.thumbs === 'off' || j.thumbs === 'peek' || j.thumbs === 'inline') out.thumbs = j.thumbs;
-    if (j.status === 'dot' || j.status === 'glyph') out.status = j.status;
     if (typeof j.grouping === 'boolean') out.grouping = j.grouping;
   } catch { /* unreadable: use the defaults */ }
   return out;

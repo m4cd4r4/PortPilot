@@ -55,7 +55,6 @@ const DISPLAY: Array<{ key: keyof Prefs; label: string; opts: Array<[string, str
   { key: 'view', label: 'Apps view', opts: APP_VIEWS.map((v) => [v.v, v.l] as [string, string]) },
   { key: 'density', label: 'Density', opts: [['cozy', 'Cozy'], ['tight', 'Tight']] },
   { key: 'thumbs', label: 'Thumbnails', opts: [['off', 'Off'], ['peek', 'Hover peek'], ['inline', 'Inline']] },
-  { key: 'status', label: 'Status style', opts: [['dot', 'Dot'], ['glyph', 'Glyph + word']] },
   { key: 'grouping', label: 'Grouping', opts: [['true', 'Grouped'], ['false', 'Flat']] },
 ];
 

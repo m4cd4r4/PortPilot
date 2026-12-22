@@ -49,6 +49,19 @@ export function laneOf(runs: Run[] | undefined, live: boolean, now = Date.now())
   return { blocks, crashes, label };
 }
 
+/** "just now", "4 min ago", "3 h ago", then "yesterday" or "5 days ago" by the calendar; empty when the time is missing or ahead. */
+export function agoWords(iso: string | undefined, now = Date.now()): string {
+  const t = Date.parse(iso || '');
+  if (!Number.isFinite(t) || t > now) return '';
+  const m = Math.floor((now - t) / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  if (m < 1440) return `${Math.floor(m / 60)} h ago`;
+  const day = (x: number) => new Date(x).setHours(0, 0, 0, 0);
+  const d = Math.max(1, Math.round((day(now) - day(t)) / 86400000));
+  return d === 1 ? 'yesterday' : `${d} days ago`;
+}
+
 /** "4 min", "2 h 10 min", "3 d 4 h": how long since an ISO time; empty when it is missing or ahead. */
 export function upFor(iso: string | undefined, now = Date.now()): string {
   const t = Date.parse(iso || '');

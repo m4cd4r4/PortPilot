@@ -5,8 +5,8 @@ import '../../src/core/appProjects.js';
 import type { AppRec, Group, Run } from './host';
 import type { Card } from './model';
 
-export interface Project { key: string; name: string }
-export interface Section { id: string; name: string; kind: 'group' | 'project' | 'rest'; cards: Card[]; active: boolean }
+export interface Project { key: string; name: string; /** the folder as written */ path: string }
+export interface Section { id: string; name: string; kind: 'crashed' | 'group' | 'project' | 'rest'; /** a project's folder */ path?: string; cards: Card[]; active: boolean }
 interface Api {
   projectsOf(apps: AppRec[], roots?: Record<string, string>): Record<string, Project>;
   sections(cards: Card[], groups: Group[], projects: Record<string, Project>): Section[];
