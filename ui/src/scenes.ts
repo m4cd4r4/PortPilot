@@ -41,7 +41,7 @@ export async function startScene(host: Host, scene: Scene): Promise<SceneReport>
   const run: SceneRun = { apps: [], browsers: [] };
   for (const id of scene.apps) {
     const app: AppRec | undefined = snap.apps.find((a) => a.id === id);
-    if (!app) { report.failed.push({ name: id, reason: 'no longer in the Library' }); continue; }
+    if (!app) { report.failed.push({ name: id, reason: 'no longer in PortPilot' }); continue; }
     if (snap.running[id]) { report.already.push(app.name); continue; }
     const held = portHolder(snap, app);
     if (held) {

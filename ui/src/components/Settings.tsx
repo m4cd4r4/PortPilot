@@ -19,7 +19,7 @@ const TOGGLES: Array<{ title: string; rows: Array<{ key: BoolKey; label: string;
     { key: 'stopAppsOnQuit', label: 'Stop PortPilot-started apps on quit', hint: 'Off by default: apps started here or in the web portal keep running and PortPilot picks them up next time. Apps started from VS Code, by Claude or in a terminal are never touched.', fallback: false },
     { key: 'notifyOnCrash', label: 'Tell me when an app exits unexpectedly', hint: 'A toast, plus an OS notification when the window is hidden.', fallback: true },
     { key: 'autoFix', label: 'Fix safe problems by itself', hint: 'Restarts an app once after a crash, ends an older copy of an app that holds its port, and frees browser profiles of ended Claude sessions. It logs each fix, and leaves every other program alone.', fallback: true },
-    { key: 'autoRegister', label: 'Register apps I start from a terminal', hint: 'Adds a localhost server to the Library the first time it is seen.', fallback: false },
+    { key: 'autoRegister', label: 'Register apps I start from a terminal', hint: 'Adds a localhost server to Apps the first time it is seen.', fallback: false },
   ] },
   { title: 'Scanning and history', rows: [
     { key: 'autoScan', label: 'Scan ports in the background', hint: 'Off: only the Rescan button reads the machine.', fallback: true },

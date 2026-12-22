@@ -131,8 +131,9 @@ export function Home({ host, snap, loaded, onDone, onView, onPorts, onOpenItem, 
   const conflicts = conflictPorts(snap.conflicts);
   const notRunning = snap.apps.length - live.length;
   const typeIn = (text: string) => { setQ(text); searchRef.current?.focus(); };
+  const narrow = window.matchMedia('(max-width: 640px)').matches;
   const why = (id: string) => (
-    <button className="rlink" aria-expanded={whyOpen === id} onClick={() => setWhyOpen(whyOpen === id ? '' : id)}>What happened</button>
+    <button className="rlink" aria-expanded={whyOpen === id} onClick={() => setWhyOpen(whyOpen === id ? '' : id)}><span className="w-long">What happened</span><span className="w-short">Why?</span></button>
   );
 
   return (
@@ -144,7 +145,7 @@ export function Home({ host, snap, loaded, onDone, onView, onPorts, onOpenItem, 
           <Icon name="search" size={20} />
           <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} autoFocus
             aria-label="Search PortPilot" aria-keyshortcuts="Control+K"
-            placeholder="An app, a port, a site, or what you want to open" spellCheck={false} autoComplete="off"
+            placeholder={narrow ? 'An app, a port or a site' : 'An app, a port, a site, or what you want to open'} spellCheck={false} autoComplete="off"
             role="combobox" aria-expanded={searching && hits.length > 0} aria-controls={searching && hits.length > 0 ? 'home-results' : undefined}
             aria-autocomplete="list" aria-activedescendant={searching && hits[sel] ? `hit-${sel}` : undefined} />
           {searching

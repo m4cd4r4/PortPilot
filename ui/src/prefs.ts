@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from 'react';
 
+/** `light` is the accent's lightness in Light, where white text sits on it; teal is a bright hue and needs a darker one. */
 export const ACCENTS = [
-  { id: 'blue', label: 'Blue', hue: 235 },
-  { id: 'teal', label: 'Teal', hue: 168 },
-  { id: 'coral', label: 'Coral', hue: 18 },
-  { id: 'pink', label: 'Pink', hue: 330 },
-  { id: 'violet', label: 'Violet', hue: 280 },
+  { id: 'blue', label: 'Blue', hue: 235, light: 44 },
+  { id: 'teal', label: 'Teal', hue: 168, light: 30 },
+  { id: 'coral', label: 'Coral', hue: 18, light: 44 },
+  { id: 'pink', label: 'Pink', hue: 330, light: 44 },
+  { id: 'violet', label: 'Violet', hue: 280, light: 44 },
 ] as const;
 export type AccentId = (typeof ACCENTS)[number]['id'];
 
@@ -60,8 +61,9 @@ const subs = new Set<() => void>();
 
 /** Puts the accent hue on the page; the colour tokens in styles.css are built from it. */
 export function applyPrefs(p: Prefs = cur) {
-  const hue = ACCENTS.find((a) => a.id === p.accent)?.hue ?? ACCENTS[0].hue;
+  const { hue, light } = ACCENTS.find((a) => a.id === p.accent) ?? ACCENTS[0];
   document.documentElement.style.setProperty('--ah', String(hue));
+  document.documentElement.style.setProperty('--al', `${light}%`);
 }
 
 export function setPrefs(patch: Partial<Prefs>) {

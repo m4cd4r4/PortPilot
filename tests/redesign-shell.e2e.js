@@ -93,7 +93,14 @@ async function main() {
     console.log('step: segmented control');
     await win.click('role=tab[name="Browsers"]');
     check('Browsers tab opens its screen', (await tabOn()) === 'Browsers' && (await win.locator('.gallery-view[aria-label="Browsers"]').count()) === 1);
-    await win.click('role=tab[name="Home"]');
+    await win.focus('role=tab[name="Browsers"]');
+    const focused = () => win.evaluate(() => { const t = document.activeElement; return t?.getAttribute('role') === 'tab' ? t.getAttribute('aria-label') || t.textContent : ''; });
+    const walk = [];
+    for (const k of ['ArrowRight', 'ArrowLeft', 'ArrowLeft', 'End', 'ArrowRight', 'ArrowLeft', 'Home']) { await win.keyboard.press(k); walk.push(await focused()); }
+    check('arrow keys, Home and End move along the header links and wrap', walk.join() === 'Ports,Browsers,Apps,Settings,Home,Settings,Home', walk.join());
+    check('moving along the links does not switch the screen until Enter', (await tabOn()) === 'Browsers');
+    await win.keyboard.press('Enter');
+    check('Enter opens the link in focus', (await tabOn()) === 'Home');
 
     console.log('step: home search');
     check('the search field has focus', await win.evaluate(() => document.activeElement?.closest('.hs-field') != null));

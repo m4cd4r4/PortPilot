@@ -146,6 +146,11 @@ async function main() {
     check('the restarted app says so on its row', /restarted/i.test(await row.locator('.fix-tx').textContent()), await row.locator('.fix-tx').textContent());
     await row.locator('role=button[name="What happened"]').click();
     check('What happened explains it', (await row.locator('.rwhy').count()) === 1);
+    const wide = await win.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    await win.setViewportSize({ width: 390, height: 844 });
+    const line = await row.locator('.rfix').evaluate((el) => { const mid = (n) => { const r = n.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }; return { mids: [...el.children].map(mid), right: Math.max(...[...el.children].map((n) => n.getBoundingClientRect().right)) }; });
+    check('on a phone the fix note, Why? and Undo share one line', line.mids.length === 3 && Math.max(...line.mids) - Math.min(...line.mids) <= 2 && line.right <= 390, JSON.stringify(line));
+    await win.setViewportSize(wide);
     if (SHOTS) {
       fs.mkdirSync(SHOTS, { recursive: true });
       await win.screenshot({ path: path.join(SHOTS, 'home-1440.png') });

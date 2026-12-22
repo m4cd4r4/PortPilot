@@ -1,9 +1,9 @@
-/* Control room. --ah is the accent hue (prefs.ts sets it); every accent colour is built from it.
+/* Control room. --ah is the accent hue and --al its lightness in Light (prefs.ts sets both); every accent colour is built from it.
    Green, amber and red mean state and nothing else. Sky = apps, pink = browsers, teal = ports.
    Night is the base; Light replaces the colours, and System follows the computer. */
 :root {
   color-scheme: dark;
-  --ah: 280;
+  --ah: 280; --al: 44%;
   --bg: #0b0e13; --side: #0e1218; --pn: #11151c; --pn2: #182029; --hov: #151b23; --bd: #222a36; --bd2: #323e4e;
   --tx: #e8ecf2; --tx2: #a6b0bf; --mut: #8b97a9;
   --ok: #3fd49e; --warn: #f0b44c; --bad: #ff6b6b; --acc: hsl(var(--ah) 90% 72%); --onacc: #0b0e13;
@@ -20,7 +20,7 @@
   color-scheme: light;
   --bg: #f5f6f8; --side: #eef1f5; --pn: #ffffff; --pn2: #eef1f5; --hov: #f5f7fa; --bd: #dce1e9; --bd2: #c3cbd7;
   --tx: #0f141c; --tx2: #465062; --mut: #556074;
-  --ok: #07704a; --warn: #855204; --bad: #b42323; --acc: hsl(var(--ah) 60% 44%); --onacc: #ffffff;
+  --ok: #07704a; --warn: #855204; --bad: #b42323; --acc: hsl(var(--ah) 60% var(--al)); --onacc: #ffffff;
   --warn-bg: color-mix(in srgb, var(--warn) 10%, var(--pn)); --bad-bg: color-mix(in srgb, var(--bad) 8%, var(--pn));
   --capp: #1a5fb8; --cbr: #a82470; --cport: #08665b; --lane: #e6eaf0;
 }
@@ -29,7 +29,7 @@
     color-scheme: light;
     --bg: #f5f6f8; --side: #eef1f5; --pn: #ffffff; --pn2: #eef1f5; --hov: #f5f7fa; --bd: #dce1e9; --bd2: #c3cbd7;
     --tx: #0f141c; --tx2: #465062; --mut: #556074;
-    --ok: #07704a; --warn: #855204; --bad: #b42323; --acc: hsl(var(--ah) 60% 44%); --onacc: #ffffff;
+    --ok: #07704a; --warn: #855204; --bad: #b42323; --acc: hsl(var(--ah) 60% var(--al)); --onacc: #ffffff;
     --warn-bg: color-mix(in srgb, var(--warn) 10%, var(--pn)); --bad-bg: color-mix(in srgb, var(--bad) 8%, var(--pn));
     --capp: #1a5fb8; --cbr: #a82470; --cport: #08665b; --lane: #e6eaf0;
   }
@@ -92,7 +92,7 @@ button.ib .ic { display: block; }
 .bell-count { min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: var(--bad); color: var(--onacc); font-size: 11px; line-height: 17px; text-align: center; font-weight: 500; }
 .alerts-top .bell-count { position: absolute; top: -6px; right: -6px; }
 .alerts-side .bell-count { margin-left: auto; }
-.alerts-pop { position: absolute; z-index: 30; width: 340px; max-width: 90vw; background: var(--pn); border: 1px solid var(--bd); border-radius: 10px; padding: 8px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4); }
+.alerts-pop { position: absolute; z-index: 30; width: 400px; max-width: 90vw; background: var(--pn); border: 1px solid var(--bd); border-radius: 10px; padding: 8px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4); }
 .alerts-top .alerts-pop { top: calc(100% + 8px); right: 0; }
 .alerts-side .alerts-pop { position: fixed; left: calc(var(--gutter) + 224px); bottom: 56px; }
 .alerts-pop ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -259,6 +259,7 @@ button.ib .ic { display: block; }
 .warn-tx { color: var(--bad); }
 .rlink { padding: 2px 0; background: none; border: 0; color: var(--tx); font-size: 13px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--mut); text-underline-offset: 3px; }
 .rlink:hover { text-decoration-color: var(--tx); }
+.w-short { display: none; }
 .rwhy { grid-column: 2 / -1; margin: 0; font-size: 13px; color: var(--tx2); overflow-wrap: anywhere; }
 .fix-list { list-style: none; margin: 0; padding: 10px 16px; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--bd); border-radius: var(--r); background: var(--pn); font-size: 13px; color: var(--tx2); }
 .fix-list li { display: flex; justify-content: space-between; gap: 12px; }
@@ -285,7 +286,14 @@ button.ib .ic { display: block; }
   .rport { grid-column: 2; grid-row: 2; text-align: left; }
   .rup { grid-column: 3; grid-row: 2; text-align: left; }
   .rrow > .lane { grid-column: 2 / -1; grid-row: 3; margin: 5px 6px 2px 0; }
-  .fix-tx .ic { display: none; }
+  .fix-tx .ic, .w-long { display: none; }
+  .w-short { display: inline; }
+  /* The note wraps inside its own column, so its links stay beside it. */
+  .rfix { flex-wrap: nowrap; }
+  .rfix .fix-tx { flex: 1 1 0; min-width: 0; }
+  .rfix .rlink { flex: none; padding-inline: 4px; }
+  .rfix.bad { flex-wrap: wrap; }
+  .rfix.bad .warn-tx { flex: 1 0 100%; }
   .hit { grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 12px 11px 16px; }
   .hit-name { grid-column: 1 / 4; grid-row: 1; }
   .hit-kind { grid-row: 2; grid-column: 1; }
@@ -692,10 +700,10 @@ table.ports tr.ports-fold td { background: var(--pn2); font-size: 13px; }
 .ports-fold .fold::before { content: '▸'; content: '▸' / ''; display: inline-block; width: 16px; color: var(--mut); font-size: 11px; }
 .ports-fold .fold[aria-expanded='true']::before { content: '▾'; content: '▾' / ''; }
 table.library td.cmd { max-width: 0; width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tx2); }
-.groups-panel { display: grid; gap: 8px; max-width: 520px; background: var(--pn); border: 1px solid var(--bd); border-radius: var(--rl); padding: 14px 16px; margin-bottom: 16px; }
+.groups-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-width: 520px; background: var(--pn); border: 1px solid var(--bd); border-radius: var(--rl); padding: 14px 16px; margin-bottom: 16px; }
 .groups-panel small { color: var(--mut); white-space: nowrap; font-size: 13px; }
 .inline-row { display: flex; align-items: center; gap: 8px; }
-.inline-row input { flex: 1; }
+.inline-row input { flex: 1; min-width: 0; }
 
 /* Scenes: what each one starts, and how much of it is up. */
 .t-scene { display: grid; grid-template-columns: 10px minmax(0, 0.8fr) minmax(0, 1.6fr) 110px 206px; align-items: center; gap: 6px 18px; padding: 7px 10px 7px 16px; }
@@ -800,6 +808,9 @@ table.library td.cmd { max-width: 0; width: 45%; overflow: hidden; text-overflow
   .up-w { display: inline; }
   .scene > .acts { grid-column: 3; grid-row: 1 / 3; }
   .scene > .acts .edit { display: none; }
+  .th.t-scene + .scene { border-top: 0; }
+  .drawer .tabs button, .drawer label.check { min-height: 40px; }
+  .drawer fieldset.members { gap: 0; }
   .t-hist { grid-template-columns: 10px minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 8px 9px 16px; }
   .run .sub { grid-column: 2; display: flex; margin: 0; gap: 0 10px; }
   .run > .acts { grid-column: 3; grid-row: 1 / 3; }
@@ -812,7 +823,7 @@ table.library td.cmd { max-width: 0; width: 45%; overflow: hidden; text-overflow
 .toast { background: var(--pn); border: 1px solid var(--bd2); border-radius: var(--rl); padding: 12px 14px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35); }
 .toast-title { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 500; color: var(--tx); }
 .toast-meta { margin: 2px 0 0 16px; color: var(--tx2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.toast-lines { margin: 8px 0 0; padding: 6px 8px; background: var(--pn2); border-radius: 6px; color: var(--tx2); font: 12px/1.45 var(--fm); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 66px; overflow: hidden; }
+.toast-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; margin: 8px 0 0; border: solid var(--pn2); border-width: 6px 8px; background: var(--pn2); border-radius: 6px; color: var(--tx2); font: 12px/1.45 var(--fm); white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; }
 .toast-actions { display: flex; gap: 8px; margin-top: 10px; }
 /* Night only. Glass on overlays (never rows or cards: blur over 500 rows costs frames in Electron). */
 [data-theme='night'] .alerts-pop {

@@ -154,7 +154,7 @@ async function sweepStaleLeases(configPath, { now = Date.now(), settings = null,
   // The probes took time: only a claim still exactly as listed is released.
   const released = releaseStaleLeases(configPath, { now, keep, only: listed });
   for (const name of released) {
-    recordFix(configPath, { kind: 'lease', profile: name, at: now, detail: `Released the browser profile "${name}": the Claude session that held it has ended.` });
+    recordFix(configPath, { kind: 'lease', profile: name, at: now, detail: `Released the browser profile "${name}": the Claude session that held it has ended.` }, { now });
   }
   return released;
 }
