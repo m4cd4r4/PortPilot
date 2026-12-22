@@ -46,9 +46,10 @@ async function main() {
     page.on('response', (r) => { if (r.status() >= 400) problems.push(`http ${r.status()}: ${r.url()}`); });
     page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
     await page.goto(info.url, { waitUntil: 'load' });
-    await page.waitForSelector('.sidebar', { timeout: 20000 });
+    await page.waitForSelector('.topbar', { timeout: 20000 });
 
-    const tabs = await page.locator('.sidebar [role=tab]').allTextContents();
+    // The brand is the Home tab: its name is its aria-label (the wordmark text is aria-hidden).
+    const tabs = await page.locator('.topbar [role=tab]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') || e.textContent.trim()));
     check('the new UI with every section', ['Home', 'Apps', 'Browsers', 'History', 'Settings'].every((t) => tabs.includes(t)), tabs.join(' | '));
 
     const card = page.locator('.card[data-app="app_shop"]');

@@ -1,8 +1,5 @@
 import { useSyncExternalStore } from 'react';
 
-/** Where the section tabs live. The sidebar always gives way to the top bar on a narrow window. */
-export type Nav = 'side' | 'top';
-
 export const ACCENTS = [
   { id: 'blue', label: 'Blue', hue: 235 },
   { id: 'teal', label: 'Teal', hue: 168 },
@@ -27,10 +24,11 @@ export type Thumbs = 'off' | 'peek' | 'inline';
 export type StatusStyle = 'dot' | 'glyph';
 
 /** `view` is the Apps list, `browserView` the Browsers list. */
-export interface Prefs { nav: Nav; accent: AccentId; view: AppView; browserView: ListView; density: Density; thumbs: Thumbs; status: StatusStyle; grouping: boolean }
+/** A saved `nav` (sidebar or top bar) from before the one-header home is ignored. */
+export interface Prefs { accent: AccentId; view: AppView; browserView: ListView; density: Density; thumbs: Thumbs; status: StatusStyle; grouping: boolean }
 
 const KEY = 'portpilot-ui-prefs';
-const DEFAULTS: Prefs = { nav: 'side', accent: 'blue', view: 'rows', browserView: 'rows', density: 'tight', thumbs: 'peek', status: 'glyph', grouping: true };
+const DEFAULTS: Prefs = { accent: 'blue', view: 'rows', browserView: 'rows', density: 'tight', thumbs: 'peek', status: 'glyph', grouping: true };
 
 const isView = (v: unknown): v is ListView => VIEWS.some((x) => x.v === v);
 
@@ -39,7 +37,6 @@ export function parsePrefs(raw: string | null): Prefs {
   const out: Prefs = { ...DEFAULTS };
   try {
     const j = JSON.parse(raw || '{}') as Partial<Prefs>;
-    if (j.nav === 'side' || j.nav === 'top') out.nav = j.nav;
     if (ACCENTS.some((a) => a.id === j.accent)) out.accent = j.accent as AccentId;
     // Compact and Gallery were retired: they fold into the two views that remain.
     const view = (j.view as string) === 'compact' ? 'rows' : (j.view as string) === 'gallery' ? 'cards' : j.view;

@@ -27,6 +27,9 @@ const pageEnv: PollEnv = {
   clearInterval: (id) => clearInterval(id as ReturnType<typeof setInterval>),
 };
 
+/** Whether the window can be seen right now: a one-off read must ask this before it runs. */
+export const visibleNow = (env: PollEnv = pageEnv) => { wire(); return env.visible(); };
+
 /**
  * setInterval for screen data: runs `fn` every `ms` only while the window can be seen. A hidden
  * window holds no timer at all. When it is shown again `fn` runs once at once, so the screen is

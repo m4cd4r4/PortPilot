@@ -3,10 +3,11 @@
  * Run: npm run build:ui && node tests/redesign-shell.e2e.js   (needs Electron + playwright)
  * Set PORTPILOT_SHOTS_DIR to save screenshots at 1440 and 1120 wide.
  *
- * Covers: the app loads the new bundle; Home tiles show real counts; the segmented
- * control switches screens; Ctrl+K opens the shared palette (also from a text field), ranks,
- * Enter starts and stops an app and switches screen; a held port of a stopped app stays off the alerts bell;
- * no console errors.
+ * Covers: the app loads the new bundle with one header (the brand is the Home tab); Home loads without
+ * ever saying Welcome and says nothing is running; Apps never says "No apps yet" while loading; the
+ * tabs switch screens; the Home search starts an app (Enter) and the running row stops it; Ctrl+K from
+ * another screen returns to the search; a held port of a stopped app stays off the alerts bell and a
+ * Start against it says what holds the port; no console errors.
  */
 const h = require('./e2e-harness');
 const { fs, path, until } = h;
@@ -33,13 +34,13 @@ async function main() {
   const errors = [];
   win.on('pageerror', (e) => errors.push(e.message));
   win.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  const paletteOpen = () => win.evaluate(() => !!document.querySelector('[role="dialog"][aria-label="Command palette"]'));
-  const rows = () => win.$$eval('#palette-list [role="option"]', (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
-  const tabOn = () => win.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]')?.textContent);
-  const openPalette = async () => {
-    await win.keyboard.press('Control+k');
-    await until(paletteOpen, 5000, 'palette opens');
-    await until(() => win.evaluate(() => document.activeElement?.getAttribute('role') === 'combobox'), 5000, 'palette input focused');
+  const tabOn = () => win.evaluate(() => { const t = document.querySelector('[role="tab"][aria-selected="true"]'); return t?.getAttribute('aria-label') || t?.textContent; });
+  const field = win.locator('.hs-field input');
+  const hitNames = () => win.locator('.hit').evaluateAll((els) => els.map((e) => `${e.querySelector('.hit-kind').textContent}:${e.querySelector('.hit-name').textContent}`));
+  // Results (or the no-match line) render on the next frame; wait for one of them.
+  const type = async (q) => {
+    await field.fill(q);
+    await until(() => win.evaluate(() => document.querySelectorAll('.hit, .hits-none').length > 0), 5000, `results for ${q}`);
   };
   const running = (id) => win.evaluate(async (i) => {
     const { apps = [] } = await window.portpilot.process.list();
@@ -49,20 +50,21 @@ async function main() {
   try {
     console.log('step: the new bundle loads');
     await until(() => win.evaluate(() => !!document.querySelector('.topbar')), 20000, 'new top bar');
-    check('the new UI is on screen, not the v4 sidebar', await win.evaluate(() => !document.getElementById('v4-sidebar')));
+    check('the new UI is on screen, not the v4 sidebar', await win.evaluate(() => !document.getElementById('v4-sidebar') && !document.querySelector('.sidebar')));
     check('Home is the first screen', (await tabOn()) === 'Home');
+    check('the brand is the Home tab, in the one header', await win.evaluate(() => { const b = document.querySelector('header.topbar [role=tablist] button.brand[role=tab]'); return !!b && b.getAttribute('aria-label') === 'Home' && !!b.querySelector('.mark svg'); }));
     // Welcome is for an empty library only: it must never show while a library with apps is still loading.
     let sawWelcome = false;
     await until(async () => {
-      const s = await win.evaluate(() => ({ busy: document.querySelector('.home')?.getAttribute('aria-busy'), text: document.querySelector('.h-hero')?.textContent || '' }));
+      const s = await win.evaluate(() => ({ busy: document.querySelector('.home')?.getAttribute('aria-busy'), text: document.querySelector('.home')?.textContent || '' }));
       if (/Welcome/.test(s.text)) sawWelcome = true;
       return s.busy === 'false' && /Nothing is running/.test(s.text);
     }, 15000, 'home loads');
     check('Home never says Welcome when there are apps', !sawWelcome);
     check('Home has no Localhost or news tile', await win.evaluate(() => !document.querySelector('.h-local') && !document.querySelector('.h-news')));
-    check('with nothing running Home says so and shows no tile', await win.evaluate(() => !document.querySelector('.h-hero .run-row') && /0 of \d+ apps/.test(document.querySelector('.h-hero .h2-head')?.textContent || '')));
+    check('with nothing running Home says so and lists no app', await win.evaluate(() => !document.querySelector('.h-running .rrow') && /Running · 0 apps/.test(document.querySelector('#h-run-title')?.textContent || '')));
     check('Home fits the window without scrolling', await win.evaluate(() => { const m = document.querySelector('.main'); return m.scrollHeight <= m.clientHeight + 1; }));
-    check('Recently used is there and the Scene card waits for a scene', await win.evaluate(() => !!document.querySelector('.h-recent') && !document.querySelector('.h-scene')));
+    check('Home has the search field and no palette', await win.evaluate(() => !!document.querySelector('.hs-field input[role=combobox]') && !document.querySelector('[aria-label="Command palette"]') && !document.querySelector('.search')));
 
     console.log('step: Apps while the library loads');
     // "No apps yet" is for an empty library only. The page opens Apps the moment the tab exists,
@@ -93,45 +95,30 @@ async function main() {
     check('Browsers tab opens its screen', (await tabOn()) === 'Browsers' && (await win.locator('.gallery-view[aria-label="Browsers"]').count()) === 1);
     await win.click('role=tab[name="Home"]');
 
-    console.log('step: palette');
-    await win.click('.search');
-    await until(paletteOpen, 5000, 'palette opens from the search button');
-    await until(() => win.evaluate(() => document.activeElement?.getAttribute('role') === 'combobox'), 5000, 'palette input focused');
-    check('palette input has focus', await win.evaluate(() => document.activeElement.getAttribute('role') === 'combobox'));
-    await win.keyboard.press('Escape');
-    check('Esc closes it', !(await paletteOpen()));
-    await openPalette();
-    await win.keyboard.type('idle');
-    await until(async () => (await rows())[0]?.includes('Start idle'), 5000, 'first row is Start idle');
-    check('a stopped app offers Start', !(await rows()).some((r) => r.includes('Stop idle')));
-    await win.keyboard.press('Escape');
+    console.log('step: home search');
+    check('the search field has focus', await win.evaluate(() => document.activeElement?.closest('.hs-field') != null));
+    await type('idle');
+    check('a stopped app offers Start', (await win.locator('.hit.on .hit-act').textContent()) === 'Start' && (await hitNames())[0] === 'App:idle');
+    await field.press('Escape');
+    check('Esc clears the search', (await field.inputValue()) === '' && (await win.locator('.h-running').count()) === 1);
 
-    await openPalette();
-    await win.keyboard.type('start shop');
-    await win.keyboard.press('Enter');
-    await until(async () => !(await paletteOpen()), 15000, 'palette closes after Enter');
-    check('Enter runs it and closes the palette', true);
+    await type('a shop');
+    await field.press('Enter');
     await until(() => running('app_shop'), 15000, 'shop running');
-    await until(() => win.evaluate(() => /Stop/.test(document.querySelector('.h-hero')?.textContent || '')), 15000, 'hero offers Stop');
-    check('the hero follows the running app and offers Stop', await win.evaluate(() => document.querySelector('.h-hero h2 .nm').textContent === 'shop'));
-    await until(() => win.evaluate(() => (document.querySelector('.h-hero .row-th')?.style.backgroundImage || '').includes('url(')), 40000, 'hero picture');
-    check('a running app with no picture gets one captured on Home', true);
+    check('Enter on the first result starts the app', true);
+    await until(() => win.evaluate(() => [...document.querySelectorAll('.h-running .rrow .rname')].some((e) => e.textContent === 'shop')), 15000, 'shop row');
+    check('Running lists shop with Open and Stop', await win.evaluate(() => { const r = [...document.querySelectorAll('.rrow')].find((x) => x.querySelector('.rname')?.textContent === 'shop'); return !!r && !!r.querySelector('[aria-label="Open shop"]') && !!r.querySelector('[aria-label="Stop shop"]') && /Running · 1 app\b/.test(document.querySelector('#h-run-title').textContent); }));
 
-    await openPalette();
-    await win.keyboard.type('stop shop');
-    await until(async () => (await rows())[0]?.includes('Stop shop'), 5000, 'first row is Stop shop');
-    await win.keyboard.press('Enter');
+    await win.click('role=button[name="Stop shop"]');
     await until(async () => !(await running('app_shop')), 15000, 'shop stopped');
-    check('Stop shop from the palette stops it', true);
-    // Ctrl+K toggles: pressed while the palette is still closing, it would shut it again.
-    await until(async () => !(await paletteOpen()), 15000, 'palette closes after Stop');
+    check('Stop on the row stops it', true);
+    await until(() => win.evaluate(() => !document.querySelector('.rrow')), 15000, 'row gone');
 
-    await openPalette();
-    await win.keyboard.type('go to local');
-    await until(async () => (await rows())[0]?.includes('Go to Apps'), 5000, 'Go to Apps ranks first');
-    await win.keyboard.press('Enter');
-    check('Go to Apps switches screen', (await tabOn()) === 'Apps');
-    await win.click('role=tab[name="Home"]');
+    await win.click('role=tab[name="Apps"]');
+    check('a tab switches screen', (await tabOn()) === 'Apps');
+    await win.keyboard.press('Control+k');
+    await until(() => win.evaluate(() => document.activeElement?.closest('.hs-field') != null), 5000, 'search focused');
+    check('Ctrl+K from another screen goes Home and focuses the search', (await tabOn()) === 'Home');
 
     console.log('step: alerts bell');
     // A just-stopped app's port can linger for a few seconds and read as a conflict; wait for it to clear.
@@ -153,15 +140,15 @@ async function main() {
     await win.keyboard.press('Escape');
     check('Esc closes the popover', (await win.locator('.alerts-pop').count()) === 0);
 
-    console.log('step: Start from the palette reports the taken port');
-    await openPalette();
-    await win.keyboard.type('start blocked');
-    await until(async () => (await rows())[0]?.includes('Start blocked'), 5000, 'first row is Start blocked');
-    await win.keyboard.press('Enter');
-    const told = await until(async () => (await win.locator('.pal-status').textContent().catch(() => '')) || '', 5000, 'palette status');
-    check('the palette says what holds the port', told.includes('blocked cannot start') && told.includes(`:${heldPort} is held by`), told);
+    console.log('step: Start from the home search reports the taken port');
+    await type('a blocked');
+    check('the first result is Start blocked', (await win.locator('.hit.on .hit-act').textContent()) === 'Start' && (await hitNames())[0] === 'App:blocked');
+    await field.press('Enter');
+    const told = await until(async () => (await win.locator('.tile-notice span').first().textContent().catch(() => '')) || '', 5000, 'the notice');
+    check('the notice says what holds the port', told.includes('blocked cannot start') && told.includes(`:${heldPort} is held by`), told);
+    check('with a link to Ports', (await win.locator('.tile-notice >> role=button[name="Go to Ports"]').count()) === 1);
     check('and the app was not started', !(await running('app_blocked')));
-    await win.keyboard.press('Escape');
+    await field.press('Escape');
 
     if (SHOTS) {
       fs.mkdirSync(SHOTS, { recursive: true });

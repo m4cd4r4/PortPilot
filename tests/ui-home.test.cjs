@@ -87,5 +87,85 @@ t('an empty library gives empty lists', () => {
   assert.deepStrictEqual([running.length, recent.length, browsers.length, open], [0, 0, 0, 0]);
 });
 
+// ---- the live wall and the fix notes ----
+const { wallTiles, wallHeading, wallUpdated, fixNote, fixSummary, fixLines } = load(path.join(ui, 'homeModel.ts'));
+
+t('wall: open profiles only, Claude\'s first, each with its picture or why it has none', () => {
+  const profiles = [
+    { name: 'mine', state: 'up', lastUsed: day(9) },
+    { name: 'stripe', state: 'up', leasedTo: { by: 'claude', session: '7c1e99' } },
+    { name: 'kids', state: 'up', leasedTo: { by: 'claude', session: '9b04aa' }, lastUsed: day(5) },
+    { name: 'shut', state: 'down' },
+  ];
+  const live = {
+    kids: { key: 'blive-kids-1', at: 1000, title: 'Cosy Arcade', host: 'localhost', tabId: 'ABCDEF12' },
+    stripe: { off: true, why: 'default' },
+  };
+  const tiles = wallTiles(profiles, live);
+  assert.deepStrictEqual(tiles.map((x) => x.profile.name), ['kids', 'stripe', 'mine']);
+  assert.strictEqual(tiles[0].owner, 'claude 9b04');
+  assert.strictEqual(tiles[0].shot.tabId, 'ABCDEF12');
+  assert.strictEqual(tiles[0].off, null);
+  assert.strictEqual(tiles[1].shot, null);
+  assert.ok(/private/.test(tiles[1].off));
+  assert.strictEqual(tiles[2].owner, null);
+  assert.strictEqual(tiles[2].shot, null);
+  assert.strictEqual(tiles[2].off, null); // no picture yet: neither a picture nor a reason
+});
+
+t('wall heading names Claude only when every open browser is Claude\'s', () => {
+  const claude = { profile: { name: 'a' }, owner: 'claude 1234' };
+  const you = { profile: { name: 'b' }, owner: null };
+  assert.strictEqual(wallHeading([claude]), 'Claude has these open');
+  assert.strictEqual(wallHeading([claude, you]), 'Open browsers');
+  assert.strictEqual(wallHeading([]), 'Open browsers');
+});
+
+t('wall says how old the newest picture is', () => {
+  assert.strictEqual(wallUpdated([{ shot: { at: 10000 } }, { shot: null }], 22000), 'updated 12 s ago');
+  assert.strictEqual(wallUpdated([{ shot: null }], 22000), '');
+});
+
+const NOW = Date.UTC(2026, 11, 21, 12);
+const iso = (ms) => new Date(ms).toISOString();
+const restart = { kind: 'restart', appId: 'a', at: NOW - 4 * 60000, undo: 'stop', exitCode: 1, detail: 'Restarted alpha after it exited with code 1.' };
+
+t('fix note: a restart shows on the row with Undo while the app is up', () => {
+  const n = fixNote('a', [restart], iso(restart.at + 2000), true, NOW);
+  assert.strictEqual(n.text, 'restarted after a crash 4m ago');
+  assert.strictEqual(n.undo, 'stop');
+  assert.ok(n.detail.includes('code 1'));
+});
+
+t('fix note: no Undo once the app is down, nor for a restart that failed', () => {
+  assert.strictEqual(fixNote('a', [restart], iso(restart.at), false, NOW).undo, null);
+  const tried = { ...restart, detail: 'Tried to restart alpha after it exited with code 1; it stopped again at once.' };
+  const n = fixNote('a', [tried], iso(restart.at - 60000), false, NOW);
+  assert.strictEqual(n.text, 'crashed again right after a restart 4m ago');
+  assert.strictEqual(n.undo, null);
+});
+
+t('fix note: a hand start after the fix hides it; other apps\' fixes never show', () => {
+  assert.strictEqual(fixNote('a', [restart], iso(restart.at + 5 * 60000), true, NOW), null);
+  assert.strictEqual(fixNote('b', [restart], undefined, true, NOW), null);
+});
+
+t('fix note: a cleared leftover copy shows, with nothing to undo', () => {
+  const n = fixNote('a', [{ kind: 'leftover', appId: 'a', at: NOW - 60000, detail: 'Ended an older copy of alpha that was still on :3000 (PID 9).' }], iso(NOW - 50000), true, NOW);
+  assert.strictEqual(n.text, 'cleared a leftover copy off its port 1m ago');
+  assert.strictEqual(n.undo, null);
+});
+
+t('fix summary: counts the day\'s fixes in plain words; empty with none', () => {
+  const names = new Map([['a', 'alpha'], ['b', 'beta']]);
+  assert.strictEqual(fixSummary([], names), '');
+  assert.strictEqual(fixSummary([restart], names), 'PortPilot sorted 1 thing in the last 24 hours: restarted alpha after a crash.');
+  const two = [restart, { kind: 'leftover', appId: 'b', at: NOW }];
+  assert.strictEqual(fixSummary(two, names), 'PortPilot sorted 2 things in the last 24 hours: restarted alpha after a crash, and cleared a leftover copy of beta.');
+  const three = [...two, { kind: 'lease', profile: 'kids', at: NOW }];
+  assert.ok(fixSummary(three, names).endsWith(', and 1 more.'));
+  assert.deepStrictEqual(fixLines(three, names, NOW).map((l) => l.when), ['4m ago', 'just now', 'just now']);
+});
+
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);

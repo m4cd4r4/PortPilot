@@ -41,7 +41,7 @@ async function main() {
 
     await win.click('role=tab[name="Home"]');
     await until(() => win.evaluate(() => document.querySelector('.home')?.getAttribute('aria-busy') === 'false'), 20000, 'home loaded');
-    const names = await win.$$eval('.h-hero .run-row .nm', (els) => els.map((e) => e.textContent));
+    const names = await win.$$eval('.h-running .rrow .rname', (els) => els.map((e) => e.textContent));
     check('Home lists the started app under Running, and only it', names.length === 1 && names[0] === 'second', names.join(' | '));
 
     await win.click('role=tab[name="Apps"]');

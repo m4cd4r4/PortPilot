@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Host, Settings as S } from '../host';
-import { ACCENTS, APP_VIEWS, setPrefs, usePrefs, type Nav, type Prefs } from '../prefs';
+import { ACCENTS, APP_VIEWS, setPrefs, usePrefs, type Prefs } from '../prefs';
 import { setPortal, usePortal } from '../portal';
 
 interface Props { host: Host }
@@ -29,8 +29,6 @@ const TOGGLES: Array<{ title: string; rows: Array<{ key: BoolKey; label: string;
     { key: 'openDevTools', label: 'Open DevTools with the window', hint: 'For debugging PortPilot itself.', fallback: false },
   ] },
 ];
-
-const NAVS: Array<{ v: Nav; l: string }> = [{ v: 'side', l: 'Sidebar' }, { v: 'top', l: 'Top bar' }];
 
 /** Night is a dark variant (white-ladder neutrals, glass overlays); Dark stays one click away. */
 const THEMES = [{ v: 'dark', l: 'Dark' }, { v: 'night', l: 'Night' }, { v: 'light', l: 'Light' }, { v: 'system', l: 'System' }];
@@ -103,14 +101,6 @@ export function Settings({ host }: Props) {
             {THEMES.map((t) => (
               <button key={t.v} aria-pressed={theme === t.v} className={theme === t.v ? 'on' : ''}
                 onClick={() => pickTheme(t.v)}>{t.l}</button>
-            ))}
-          </div>
-        </div>
-        <div className="set-line"><span>Navigation</span>
-          <div className="seg small" role="group" aria-label="Navigation">
-            {NAVS.map((n) => (
-              <button key={n.v} aria-pressed={prefs.nav === n.v} className={prefs.nav === n.v ? 'on' : ''}
-                onClick={() => { setPrefs({ nav: n.v }); setSaved('Navigation saved'); }}>{n.l}</button>
             ))}
           </div>
         </div>

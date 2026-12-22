@@ -198,11 +198,19 @@ async function setWindowBounds(port, wanted) {
   }
 }
 
-/** Raise the first page's tab and window (Page.bringToFront on the page's own socket). True when accepted. */
-async function bringToFront(port) {
+/**
+ * Raise a page's tab and window (Page.bringToFront on the page's own socket): the tab `tabId` when it
+ * is still open, else the first page. True when accepted.
+ */
+/** From a /json list, the page `tabId` when it is still open, else the first page; null when no page is open. */
+function pickTab(list, tabId) {
+  const pages = (Array.isArray(list) ? list : []).filter((t) => t && t.type === 'page' && t.webSocketDebuggerUrl);
+  return (tabId && pages.find((t) => t.id === tabId)) || pages[0] || null;
+}
+
+async function bringToFront(port, tabId) {
   try {
-    const list = await getJson(port, '/json');
-    const tab = (Array.isArray(list) ? list : []).find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+    const tab = pickTab(await getJson(port, '/json'), tabId);
     if (!tab) return false;
     const r = await withSocket(tab.webSocketDebuggerUrl, (send) => send('Page.bringToFront'));
     return r !== null;
@@ -212,11 +220,11 @@ async function bringToFront(port) {
 }
 
 /**
- * Show a running browser: raise its first page, or, when every tab was closed, open `url` (an
- * http(s) start page, else a blank tab) in a new foreground tab. 'raised' | 'opened' | null.
+ * Show a running browser: raise the tab `tabId` (else its first page), or, when every tab was closed,
+ * open `url` (an http(s) start page, else a blank tab) in a new foreground tab. 'raised' | 'opened' | null.
  */
-async function showBrowser(port, url) {
-  if (await bringToFront(port)) return 'raised';
+async function showBrowser(port, url, tabId) {
+  if (await bringToFront(port, tabId)) return 'raised';
   let target = 'about:blank';
   try { const u = new URL(String(url)); if (u.protocol === 'http:' || u.protocol === 'https:') target = u.href; } catch { /* no start page */ }
   try {
@@ -265,4 +273,4 @@ async function captureTab(ws, { width = SHOT_WIDTH, quality = 60 } = {}) {
   }
 }
 
-module.exports = { version, pageTabs, openTab, SETUP_PAGES, openSetupPage, withBrowserSession, withSocket, closeBrowser, parkOffscreen, getWindowBounds, setWindowBounds, bringToFront, showBrowser, frontTab, captureTab };
+module.exports = { version, pageTabs, openTab, SETUP_PAGES, openSetupPage, withBrowserSession, withSocket, closeBrowser, parkOffscreen, getWindowBounds, setWindowBounds, pickTab, bringToFront, showBrowser, frontTab, captureTab };

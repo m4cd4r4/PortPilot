@@ -77,6 +77,18 @@ async function setup(opts = {}) {
     await w.cleanup();
   });
 
+  await t('show: a tab id from the live wall is passed on; anything that is not a CDP target id is dropped', async () => {
+    const asked = [];
+    const { call, port, w } = await setup({ show: async (p, url, tabId) => { asked.push([p, url, tabId]); return 'raised'; } });
+    await w.foreign(port, null, true);
+    await call('browser:show', 'shop', 'A1B2C3D4E5F60718293A4B5C6D7E8F90');
+    await call('browser:show', 'shop', '../../json/close');
+    await call('browser:show', 'shop', { id: 'x' });
+    await call('browser:show', 'shop');
+    assert.deepStrictEqual(asked.map((a) => a[2]), ['A1B2C3D4E5F60718293A4B5C6D7E8F90', undefined, undefined, undefined]);
+    await w.cleanup();
+  });
+
   await t('refresh fetches the og:image, stores it, and index + get return it as a data URL', async () => {
     const f = fakeFetch({ 'https://shop.example.com/': ok(HTML, 'text/html'), 'https://shop.example.com/brand.png': ok(PNG, 'image/png') });
     const { call } = await setup({ fetch: f });

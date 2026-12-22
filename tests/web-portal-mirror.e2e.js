@@ -44,7 +44,7 @@ async function main() {
     await win.click('role=tab[name="Settings"]');
     await until(() => win.locator('[data-portal-url]').count().then((n) => n === 1), 10000, 'portal address in Settings');
     check('Settings shows the portal address', (await win.locator('[data-portal-url]').textContent()) === status.url);
-    check('the window offers Open in browser while the portal is on', await win.locator('.sidebar .portal-open').isVisible());
+    check('the window offers Open in browser while the portal is on', await win.locator('.topbar .portal-open').isVisible());
     if (SHOTS) {
       fs.mkdirSync(SHOTS, { recursive: true });
       await win.locator('fieldset[aria-label="Web portal"]').scrollIntoViewIfNeeded();
@@ -59,10 +59,10 @@ async function main() {
     page.on('response', (r) => { if (r.status() >= 400) problems.push(`http ${r.status()}: ${r.url()}`); });
     page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
     await page.goto(status.url, { waitUntil: 'load' });
-    await page.waitForSelector('.sidebar', { timeout: 20000 });
-    check('the portal is the new UI with every section', (await page.locator('.sidebar [role=tab]').allTextContents()).join('|') === (await win.locator('.sidebar [role=tab]').allTextContents()).join('|'));
+    await page.waitForSelector('.topbar', { timeout: 20000 });
+    check('the portal is the new UI with every section', (await page.locator('.topbar [role=tab]').allTextContents()).join('|') === (await win.locator('.topbar [role=tab]').allTextContents()).join('|'));
     check('the portal page has no Open in browser of its own', (await page.locator('.portal-open').count()) === 0);
-    check('the portal has no window drag strip', !(await page.locator('.dragbar').isVisible()));
+    check('the portal header has the brand as its Home tab and no drag strip', (await page.locator('.topbar [role=tab][aria-label="Home"] svg').count()) === 1 && (await page.locator('.dragbar').count()) === 0);
 
     console.log('step: start in the browser, see it in the window');
     const card = (p) => p.locator('.card[data-app="app_shop"]');

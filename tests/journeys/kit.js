@@ -175,7 +175,7 @@ async function journey(name, { ports: nPorts = 4, detectIntervalMs = 1000 } = {}
       current.errors = [];
       current.win.on('pageerror', (e) => current && current.errors.push(e.message));
       log({ kind: 'event', step: stepName, event: 'launch', n: launches, pid: current.app.process().pid });
-      await j.waitFor(() => current.win.evaluate(() => !!document.querySelector('.topbar, .sidebar')), 20000);
+      await j.waitFor(() => current.win.evaluate(() => !!document.querySelector('.topbar')), 20000);
       return current;
     },
     /** Quit: clean (app.quit, as from the tray) or hard (the process is killed). Returns the page errors seen. */

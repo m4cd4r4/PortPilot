@@ -236,7 +236,7 @@ async function main() {
     }
     await win.setViewportSize({ width: 1440, height: 900 });
     await win.click('role=tab[name="Home"]');
-    check('the Home tab leaves History', await win.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]')?.textContent === 'Home'));
+    check('the Home tab leaves History', await win.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('aria-label') === 'Home'));
 
     check('no console errors', errors.length === 0, errors.join(' | '));
   } finally {

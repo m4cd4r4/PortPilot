@@ -1,11 +1,11 @@
 /**
- * Real-Electron check of the Rows name fix, the Tiles view and the logo-only sidebar, against a THROWAWAY config.
+ * Real-Electron check of the Rows name fix, the Tiles view and the header brand, against a THROWAWAY config.
  * Run: npm run build:ui && node tests/redesign-tiles.e2e.js
  * Set PORTPILOT_SHOTS_DIR to save screenshots (Rows, Tiles and Cards on Browsers, Tiles on Apps, 1440 and 390 wide).
  *
  * Covers: no profile name is cut off in Browsers Rows (stopped and signed-in alike); Tiles shows more per
- * row than Cards and is smaller; Apps keeps its own view and has no Cards; the sidebar shows the logo
- * with no wordmark but keeps its accessible name.
+ * row than Cards and is smaller; Apps keeps its own view and has no Cards; the header brand is the Home
+ * tab (logo and wordmark, accessible name "Home"), at 1440 and at 390.
  */
 const h = require('./e2e-harness');
 const { fs, path, until } = h;
@@ -40,12 +40,12 @@ async function main() {
   const tab = (name) => win.click(`role=tab[name="${name}"]`).catch(() => win.click(`role=button[name="${name}"]`));
 
   try {
-    await until(() => win.evaluate(() => !!document.querySelector('.topbar, .sidebar')), 20000, 'shell');
+    await until(() => win.evaluate(() => !!document.querySelector('.topbar')), 20000, 'shell');
     const brand = await win.evaluate(() => {
-      const b = document.querySelector('.sidebar .brand');
-      return b ? { text: b.textContent.trim(), label: b.getAttribute('aria-label'), svg: !!b.querySelector('svg') } : null;
+      const b = document.querySelector('.topbar .brand');
+      return b ? { text: b.querySelector('.wordmark')?.textContent.trim(), hidden: b.querySelector('.wordmark')?.getAttribute('aria-hidden'), role: b.getAttribute('role'), label: b.getAttribute('aria-label'), svg: !!b.querySelector('svg') } : null;
     });
-    if (brand) check('the sidebar shows the logo with no wordmark and keeps its name for screen readers', brand.svg && brand.text === '' && brand.label === 'PortPilot', JSON.stringify(brand));
+    check('the header brand is the Home tab: logo, wordmark hidden from screen readers, name "Home"', !!brand && brand.svg && brand.role === 'tab' && brand.text === 'PortPilot' && brand.hidden === 'true' && brand.label === 'Home', JSON.stringify(brand));
 
     await win.click('role=tab[name="Browsers"]').catch(() => win.click('role=button[name="Browsers"]'));
     await until(() => win.locator('.bcard').count().then((n) => n === names.length), 15000, 'every profile row');
@@ -87,8 +87,8 @@ async function main() {
     await win.waitForTimeout(400);
     check('Tiles are two across at 390', (await perRow('.card[data-app]')) === 2);
     check('Tiles never overflow the window at 390', await win.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
-    const top = await win.evaluate(() => { const b = document.querySelector('.topbar .brand'); return b ? { text: b.textContent.trim(), svg: !!b.querySelector('svg'), label: b.getAttribute('aria-label') } : null; });
-    check('the narrow top bar shows the logo with no wordmark too', !!top && top.svg && top.text === '' && top.label === 'PortPilot', JSON.stringify(top));
+    const top = await win.evaluate(() => { const b = document.querySelector('.topbar .brand'); return b ? { text: b.querySelector('.wordmark')?.textContent.trim(), svg: !!b.querySelector('svg'), label: b.getAttribute('aria-label'), fits: b.getBoundingClientRect().right <= window.innerWidth } : null; });
+    check('the narrow header keeps the brand as the Home tab and it fits the window', !!top && top.svg && top.text === 'PortPilot' && top.label === 'Home' && top.fits, JSON.stringify(top));
     await shot('apps-tiles-390');
 
     check('no page errors', errors.length === 0, errors.join(' | '));

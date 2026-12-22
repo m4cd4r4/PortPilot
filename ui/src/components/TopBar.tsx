@@ -1,58 +1,53 @@
-import { useEffect, useRef, useState } from 'react';
-import { MORE_VIEWS, VIEWS, type Alert, type View } from '../model';
-
+import type { Alert, View } from '../model';
 import { AlertsBell, type AlertAct } from './AlertsBell';
-import { MARK } from './Sidebar';
 import { IconButton } from './icons';
 
 interface Props {
-  view: View; onView: (v: View) => void; onSearch: () => void; alerts: Alert[]; onAlert: (a: Alert, act: AlertAct) => void;
+  view: View; onView: (v: View) => void; alerts: Alert[]; onAlert: (a: Alert, act: AlertAct) => void;
   /** Set while the web portal is on (desktop window only): opens it in the default browser. */
   onOpenPortal?: () => void;
 }
 
-export function TopBar({ view, onView, onSearch, alerts, onAlert, onOpenPortal }: Props) {
-  const [more, setMore] = useState(false);
-  const moreBox = useRef<HTMLDivElement>(null);
+export const MARK = (
+  <svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true">
+    <rect x="2" y="2" width="60" height="60" rx="15" fill="#24283b" />
+    <rect x="16" y="13" width="9" height="39" rx="4.5" fill="#c0caf5" />
+    <circle cx="33.5" cy="27.5" r="11" fill="none" stroke="#c0caf5" strokeWidth="9" />
+    <circle cx="33.5" cy="27.5" r="4.5" fill="#9ece6a" />
+  </svg>
+);
 
-  useEffect(() => {
-    if (!more) return;
-    const close = (e: Event) => { if (!moreBox.current?.contains(e.target as Node)) setMore(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setMore(false); };
-    document.addEventListener('mousedown', close);
-    window.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('mousedown', close); window.removeEventListener('keydown', esc); };
-  }, [more]);
+/** The full pages behind the home, as one quiet row of links. Settings is the last of them. */
+export const LINKS: Array<{ view: View; label: string }> = [
+  { view: 'localhost', label: 'Apps' },
+  { view: 'browsers', label: 'Browsers' },
+  { view: 'ports', label: 'Ports' },
+  { view: 'scenes', label: 'Scenes' },
+  { view: 'history', label: 'History' },
+  { view: 'settings', label: 'Settings' },
+];
 
+/**
+ * One header for every screen: the mark (it is the Home tab), the link row, and the bell. The links
+ * are a tablist so every screen keeps one way in and one selected state for assistive tech.
+ */
+export function TopBar({ view, onView, alerts, onAlert, onOpenPortal }: Props) {
   return (
     <header className="topbar" role="banner">
-      <div className="brand" role="img" aria-label="PortPilot" title="PortPilot"><span className="mark">{MARK}</span></div>
-      <nav className="seg" role="tablist" aria-label="Section">
-        {VIEWS.map((v) => (
+      <nav className="links" role="tablist" aria-label="Section">
+        <button role="tab" aria-selected={view === 'home'} aria-label="Home" title="Home"
+          className={`brand${view === 'home' ? ' on' : ''}`} onClick={() => onView('home')}>
+          <span className="mark">{MARK}</span><span className="wordmark" aria-hidden="true">PortPilot</span>
+        </button>
+        <span className="links-gap" aria-hidden="true" />
+        {LINKS.map((v) => (
           <button key={v.view} role="tab" aria-selected={view === v.view}
             className={view === v.view ? 'on' : ''} onClick={() => onView(v.view)}>{v.label}</button>
         ))}
-        <div className="more" ref={moreBox}>
-          <button aria-haspopup="menu" aria-expanded={more} className={MORE_VIEWS.some((v) => v.view === view) ? 'on' : ''}
-            onClick={() => setMore((m) => !m)}>More ▾</button>
-          {more && (
-            <div className="menu more-menu" role="menu">
-              {MORE_VIEWS.map((v) => (
-                <button key={v.view} role="menuitem" className={view === v.view ? 'on' : ''}
-                  onClick={() => { setMore(false); onView(v.view); }}>{v.label}</button>
-              ))}
-            </div>
-          )}
-        </div>
       </nav>
-      <button className="search" onClick={onSearch} aria-label="Search and run commands">
-        <span>Search apps, ports, profiles</span><kbd>Ctrl K</kbd>
-      </button>
       <div className="actions">
         {onOpenPortal && <IconButton icon="open" label="Open in browser" className="portal-open" onClick={onOpenPortal} />}
         <AlertsBell alerts={alerts} where="top" onAct={onAlert} />
-        <IconButton icon="settings" label="Settings" className={view === 'settings' ? 'on' : ''} aria-pressed={view === 'settings'}
-          onClick={() => { setMore(false); onView('settings'); }} />
       </div>
     </header>
   );

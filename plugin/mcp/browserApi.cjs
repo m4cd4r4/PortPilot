@@ -1149,10 +1149,13 @@ var require_browserCdp = __commonJS({
         return null;
       }
     }
-    async function bringToFront(port) {
+    function pickTab(list, tabId) {
+      const pages = (Array.isArray(list) ? list : []).filter((t) => t && t.type === "page" && t.webSocketDebuggerUrl);
+      return tabId && pages.find((t) => t.id === tabId) || pages[0] || null;
+    }
+    async function bringToFront(port, tabId) {
       try {
-        const list = await getJson(port, "/json");
-        const tab = (Array.isArray(list) ? list : []).find((t) => t.type === "page" && t.webSocketDebuggerUrl);
+        const tab = pickTab(await getJson(port, "/json"), tabId);
         if (!tab) return false;
         const r = await withSocket(tab.webSocketDebuggerUrl, (send) => send("Page.bringToFront"));
         return r !== null;
@@ -1160,8 +1163,8 @@ var require_browserCdp = __commonJS({
         return false;
       }
     }
-    async function showBrowser(port, url) {
-      if (await bringToFront(port)) return "raised";
+    async function showBrowser(port, url, tabId) {
+      if (await bringToFront(port, tabId)) return "raised";
       let target = "about:blank";
       try {
         const u = new URL(String(url));
@@ -1203,7 +1206,7 @@ var require_browserCdp = __commonJS({
         return null;
       }
     }
-    module2.exports = { version, pageTabs, openTab, SETUP_PAGES, openSetupPage, withBrowserSession, withSocket, closeBrowser, parkOffscreen, getWindowBounds, setWindowBounds, bringToFront, showBrowser, frontTab, captureTab };
+    module2.exports = { version, pageTabs, openTab, SETUP_PAGES, openSetupPage, withBrowserSession, withSocket, closeBrowser, parkOffscreen, getWindowBounds, setWindowBounds, pickTab, bringToFront, showBrowser, frontTab, captureTab };
   }
 });
 

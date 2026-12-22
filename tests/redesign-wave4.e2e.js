@@ -181,12 +181,10 @@ async function main() {
     check('Night is a theme of its own, remembered', (await win.evaluate(() => document.documentElement.dataset.theme + '|' + localStorage.getItem('portpilot-ui-theme'))) === 'night|night');
     check('Night paints the violet-tinted ground', (await win.evaluate(() => getComputedStyle(document.body).backgroundColor)) === 'rgb(15, 14, 19)');
     await win.click('role=button[name="Light"]');
-    await win.click('role=button[name="Top bar"]');
-    check('Top bar moves the tabs to the top', (await win.evaluate(() => document.querySelector('.shell').dataset.nav)) === 'top');
+    check('Settings has no sidebar or top bar switch: there is one header', (await win.locator('#main >> role=button[name="Top bar"]').count()) === 0 && (await win.locator('#main >> role=button[name="Sidebar"]').count()) === 0);
     await win.click('role=button[name="Coral"]');
     check('an accent sets the hue and is remembered', (await win.evaluate(() => document.documentElement.style.getPropertyValue('--ah'))) === '18'
       && (await win.evaluate(() => JSON.parse(localStorage.getItem('portpilot-ui-prefs')).accent)) === 'coral');
-    await win.click('role=button[name="Sidebar"]');
     check('Settings has no classic switch', (await win.locator('#main >> role=button[name="Switch to classic view"]').count()) === 0);
     await shot('settings');
 
