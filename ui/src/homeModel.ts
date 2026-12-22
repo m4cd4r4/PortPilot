@@ -1,5 +1,6 @@
 import type { Conflict, Fix, LiveRef, Profile, Run, Snapshot } from './host';
-import { ago, cards, type Card } from './model';
+import { agoWords } from './lane';
+import { cards, type Card } from './model';
 
 export const RECENT_ROWS = 8;
 export const BROWSER_ROWS = 3;
@@ -94,10 +95,7 @@ export function wallUpdated(tiles: WallTile[], now = Date.now()): string {
 
 // ---- What PortPilot fixed by itself -------------------------------------------------------------
 
-const agoText = (at: number, now: number) => {
-  const a = ago(new Date(at).toISOString(), now);
-  return !a ? '' : a === 'just now' ? a : `${a} ago`;
-};
+const agoText = (at: number, now: number) => agoWords(new Date(at).toISOString(), now);
 
 /**
  * The note a running or crashed app's row carries: the newest fix PortPilot made to that app, as long

@@ -24,12 +24,12 @@ export function PageHead({ title, children }: { title: string; children?: ReactN
   return <header className="ptitle"><h1>{title}</h1>{children && <div className="ptitle-acts">{children}</div>}</header>;
 }
 
-/** The filter field of a list page. */
-export function FilterField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+/** The filter field of a list page. `hint` says what it looks through, where the label alone does not. */
+export function FilterField({ label, hint, value, onChange }: { label: string; hint?: string; value: string; onChange: (v: string) => void }) {
   return (
     <div className="flt">
       <Icon name="search" size={15} />
-      <input className="filter" type="search" placeholder={label} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
+      <input className="filter" type="search" placeholder={hint ?? label} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
     </div>
   );
 }

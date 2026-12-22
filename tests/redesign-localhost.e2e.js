@@ -220,10 +220,10 @@ async function main() {
     const overlaps = () => win.evaluate(() => [...document.querySelectorAll('.run')].filter((r) => {
       const acts = r.querySelector('.acts')?.getBoundingClientRect();
       if (!acts || !acts.width) return false;
-      // Only the visible part counts: text clipped by its own line (.sub overflow) is not under the buttons.
-      return [...r.querySelectorAll('.meta *')].some((e) => {
+      // Only the visible part counts: text clipped by its own cell is not under the buttons.
+      return [...r.querySelectorAll('.title, .title *, .sub > *')].some((e) => {
         const b = e.getBoundingClientRect();
-        const line = e.closest('.sub, .title')?.getBoundingClientRect() || b;
+        const line = e.closest('.title')?.getBoundingClientRect() || b;
         const right = Math.min(b.right, line.right);
         return b.width && right > acts.left + 1 && b.left < acts.right;
       });

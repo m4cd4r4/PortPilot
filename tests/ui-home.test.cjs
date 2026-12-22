@@ -132,7 +132,7 @@ const restart = { kind: 'restart', appId: 'a', at: NOW - 4 * 60000, undo: 'stop'
 
 t('fix note: a restart shows on the row with Undo while the app is up', () => {
   const n = fixNote('a', [restart], iso(restart.at + 2000), true, NOW);
-  assert.strictEqual(n.text, 'restarted after a crash 4m ago');
+  assert.strictEqual(n.text, 'restarted after a crash 4 min ago');
   assert.strictEqual(n.undo, 'stop');
   assert.ok(n.detail.includes('code 1'));
 });
@@ -141,7 +141,7 @@ t('fix note: no Undo once the app is down, nor for a restart that failed', () =>
   assert.strictEqual(fixNote('a', [restart], iso(restart.at), false, NOW).undo, null);
   const tried = { ...restart, detail: 'Tried to restart alpha after it exited with code 1; it stopped again at once.' };
   const n = fixNote('a', [tried], iso(restart.at - 60000), false, NOW);
-  assert.strictEqual(n.text, 'crashed again right after a restart 4m ago');
+  assert.strictEqual(n.text, 'crashed again right after a restart 4 min ago');
   assert.strictEqual(n.undo, null);
 });
 
@@ -152,7 +152,7 @@ t('fix note: a hand start after the fix hides it; other apps\' fixes never show'
 
 t('fix note: a cleared leftover copy shows, with nothing to undo', () => {
   const n = fixNote('a', [{ kind: 'leftover', appId: 'a', at: NOW - 60000, detail: 'Ended an older copy of alpha that was still on :3000 (PID 9).' }], iso(NOW - 50000), true, NOW);
-  assert.strictEqual(n.text, 'cleared a leftover copy off its port 1m ago');
+  assert.strictEqual(n.text, 'cleared a leftover copy off its port 1 min ago');
   assert.strictEqual(n.undo, null);
 });
 
@@ -165,7 +165,7 @@ t('fixed today counts from midnight, not the last 24 hours', () => {
 t('fix lines: one per fix with its age', () => {
   const names = new Map([['a', 'alpha'], ['b', 'beta']]);
   const three = [restart, { kind: 'leftover', appId: 'b', at: NOW }, { kind: 'lease', profile: 'kids', at: NOW }];
-  assert.deepStrictEqual(fixLines(three, names, NOW).map((l) => l.when), ['4m ago', 'just now', 'just now']);
+  assert.deepStrictEqual(fixLines(three, names, NOW).map((l) => l.when), ['4 min ago', 'just now', 'just now']);
 });
 
 t('a port two apps want is one conflict', () => {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Host, Settings as S } from '../host';
 import { ACCENTS, APP_VIEWS, setPrefs, usePrefs, type Prefs } from '../prefs';
 import { setPortal, usePortal } from '../portal';
+import { Btn, PageHead } from './parts';
 
 interface Props { host: Host }
 
@@ -87,41 +88,43 @@ export function Settings({ host }: Props) {
     setSaved('Theme saved');
   };
 
-  if (!s) return <section className="settings-view" aria-label="Settings">{error ? <p className="notice" role="alert">{error}</p> : <p className="empty-note">Loading settings</p>}</section>;
+  if (!s) return <section className="settings-view page" aria-label="Settings"><PageHead title="Settings" />{error ? <p className="notice" role="alert">{error}</p> : <p className="empty-note">Loading settings</p>}</section>;
 
   const scanSeconds = Math.round((s.scanInterval ?? 5000) / 1000);
 
   return (
-    <section className="settings-view" aria-label="Settings">
-      <div className="toolbar"><h2 className="view-h">Settings</h2><span className="saved" role="status">{saved}</span></div>
+    <section className="settings-view page" aria-label="Settings">
+      <PageHead title="Settings"><span className="saved" role="status">{saved}</span></PageHead>
       {error && <p className="notice" role="alert">{error}</p>}
 
       <fieldset className="set-group">
         <legend>Appearance</legend>
-        <div className="set-line"><span>Theme</span>
-          <div className="seg small" role="group" aria-label="Theme">
-            {THEMES.map((t) => (
-              <button key={t.v} aria-pressed={theme === t.v} className={theme === t.v ? 'on' : ''}
-                onClick={() => pickTheme(t.v)}>{t.l}</button>
-            ))}
-          </div>
-        </div>
-        {DISPLAY.map((d) => (
-          <div className="set-line" key={d.key}><span>{d.label}</span>
-            <div className="seg small" role="group" aria-label={d.label}>
-              {d.opts.map(([v, l]) => (
-                <button key={v} aria-pressed={String(prefs[d.key]) === v} className={String(prefs[d.key]) === v ? 'on' : ''}
-                  onClick={() => { setPrefs({ [d.key]: d.key === 'grouping' ? v === 'true' : v } as Partial<Prefs>); setSaved(`${d.label} saved`); }}>{l}</button>
+        <div className="set-rows">
+          <div className="set-line"><span>Theme</span>
+            <div className="seg small" role="group" aria-label="Theme">
+              {THEMES.map((t) => (
+                <button key={t.v} aria-pressed={theme === t.v} className={theme === t.v ? 'on' : ''}
+                  onClick={() => pickTheme(t.v)}>{t.l}</button>
               ))}
             </div>
           </div>
-        ))}
-        <div className="set-line"><span>Accent</span>
-          <div className="sw" role="group" aria-label="Accent colour">
-            {ACCENTS.map((a) => (
-              <button key={a.id} style={{ ['--h' as string]: a.hue }} aria-label={a.label} title={a.label}
-                aria-pressed={prefs.accent === a.id} onClick={() => { setPrefs({ accent: a.id }); setSaved('Accent saved'); }} />
-            ))}
+          {DISPLAY.map((d) => (
+            <div className="set-line" key={d.key}><span>{d.label}</span>
+              <div className="seg small" role="group" aria-label={d.label}>
+                {d.opts.map(([v, l]) => (
+                  <button key={v} aria-pressed={String(prefs[d.key]) === v} className={String(prefs[d.key]) === v ? 'on' : ''}
+                    onClick={() => { setPrefs({ [d.key]: d.key === 'grouping' ? v === 'true' : v } as Partial<Prefs>); setSaved(`${d.label} saved`); }}>{l}</button>
+                ))}
+              </div>
+            </div>
+          ))}
+          <div className="set-line"><span>Accent</span>
+            <div className="sw" role="group" aria-label="Accent colour">
+              {ACCENTS.map((a) => (
+                <button key={a.id} style={{ ['--h' as string]: a.hue }} aria-label={a.label} title={a.label}
+                  aria-pressed={prefs.accent === a.id} onClick={() => { setPrefs({ accent: a.id }); setSaved('Accent saved'); }} />
+              ))}
+            </div>
           </div>
         </div>
       </fieldset>
@@ -132,26 +135,30 @@ export function Settings({ host }: Props) {
       {TOGGLES.map((g) => (
         <fieldset className="set-group" key={g.title}>
           <legend>{g.title}</legend>
-          {g.rows.map((r) => {
-            const on = s[r.key] ?? r.fallback;
-            return (
-              <label className="set-row" key={r.key}>
-                <input type="checkbox" checked={on} onChange={(e) => save({ [r.key]: e.target.checked }, r.label)} />
-                <span><strong>{r.label}</strong><small>{r.hint}</small></span>
-              </label>
-            );
-          })}
+          <div className="set-rows">
+            {g.rows.map((r) => {
+              const on = s[r.key] ?? r.fallback;
+              return (
+                <label className="set-row" key={r.key}>
+                  <input type="checkbox" checked={on} onChange={(e) => save({ [r.key]: e.target.checked }, r.label)} />
+                  <span><strong>{r.label}</strong><small>{r.hint}</small></span>
+                </label>
+              );
+            })}
+          </div>
         </fieldset>
       ))}
 
       <fieldset className="set-group">
         <legend>Limits</legend>
-        <NumberRow label="Scan every (seconds)" value={scanSeconds} min={2} max={300}
-          onSave={(n) => save({ scanInterval: n * 1000 }, 'Scan interval')} />
-        <NumberRow label="History: most runs kept" value={s.historyMaxRuns ?? 1000} min={10} max={5000}
-          onSave={(n) => save({ historyMaxRuns: n }, 'History size')} />
-        <NumberRow label="History: screenshots up to (MB)" value={s.historyMaxMB ?? 150} min={10} max={5000}
-          onSave={(n) => save({ historyMaxMB: n }, 'Screenshot budget')} />
+        <div className="set-rows">
+          <NumberRow label="Scan every (seconds)" value={scanSeconds} min={2} max={300}
+            onSave={(n) => save({ scanInterval: n * 1000 }, 'Scan interval')} />
+          <NumberRow label="History: most runs kept" value={s.historyMaxRuns ?? 1000} min={10} max={5000}
+            onSave={(n) => save({ historyMaxRuns: n }, 'History size')} />
+          <NumberRow label="History: screenshots up to (MB)" value={s.historyMaxMB ?? 150} min={10} max={5000}
+            onSave={(n) => save({ historyMaxMB: n }, 'Screenshot budget')} />
+        </div>
       </fieldset>
 
     </section>
@@ -171,7 +178,9 @@ function PortalGroup({ host, atLaunch, onAtLaunch }: { host: Host; atLaunch: boo
     return (
       <fieldset className="set-group" aria-label="Web portal">
         <legend>Web portal</legend>
-        <p className="set-note">You are in the web portal at {location.origin}. It shows the same apps and browsers as the desktop window. Turn it off in the desktop app's Settings.</p>
+        <div className="set-rows">
+          <p className="set-note">You are in the web portal at {location.origin}. It shows the same apps and browsers as the desktop window. Turn it off in the desktop app's Settings.</p>
+        </div>
       </fieldset>
     );
   }
@@ -184,19 +193,21 @@ function PortalGroup({ host, atLaunch, onAtLaunch }: { host: Host; atLaunch: boo
   return (
     <fieldset className="set-group" aria-label="Web portal">
       <legend>Web portal</legend>
-      {error && <p className="notice" role="alert">{error}</p>}
-      <label className="set-row">
-        <input type="checkbox" checked={portal.running} disabled={busy} onChange={(e) => toggle(e.target.checked)} />
-        <span><strong>Web portal</strong>
-          <small>{portal.running && portal.url
-            ? <>On at <span data-portal-url>{portal.url}</span>. This machine only.</>
-            : 'This window in a browser tab on this machine: the same apps, browsers and history.'}</small></span>
-      </label>
-      <label className="set-row">
-        <input type="checkbox" checked={atLaunch} onChange={(e) => onAtLaunch(e.target.checked)} />
-        <span><strong>Turn the web portal on when PortPilot starts</strong><small>Keeps the address the same while the port is free.</small></span>
-      </label>
-      {portal.running && <button onClick={() => host.openPortal().catch((e) => setError((e as Error).message))}>Open in browser</button>}
+      <div className="set-rows">
+        {error && <p className="notice" role="alert">{error}</p>}
+        <label className="set-row">
+          <input type="checkbox" checked={portal.running} disabled={busy} onChange={(e) => toggle(e.target.checked)} />
+          <span><strong>Web portal</strong>
+            <small>{portal.running && portal.url
+              ? <>On at <span data-portal-url>{portal.url}</span>. This machine only.</>
+              : 'This window in a browser tab on this machine: the same apps, browsers and history.'}</small></span>
+        </label>
+        <label className="set-row">
+          <input type="checkbox" checked={atLaunch} onChange={(e) => onAtLaunch(e.target.checked)} />
+          <span><strong>Turn the web portal on when PortPilot starts</strong><small>Keeps the address the same while the port is free.</small></span>
+        </label>
+        {portal.running && <div className="set-line"><span>See it in a browser tab</span><Btn icon="open" onClick={() => host.openPortal().catch((e) => setError((e as Error).message))}>Open in browser</Btn></div>}
+      </div>
     </fieldset>
   );
 }

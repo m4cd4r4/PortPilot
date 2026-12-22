@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { CrashAlert, Host } from '../host';
+import { Btn, Lamp } from './parts';
 
 interface Props { host: Host; onRestart: (appId: string) => Promise<void>; onLogs: (appId: string) => void }
 
@@ -30,14 +31,14 @@ export function CrashToasts({ host, onRestart, onLogs }: Props) {
     <div className="toasts">
       {list.map((a) => (
         <div key={a.appId} className="toast crash" role="alert" aria-label={a.title} data-app={a.appId}>
-          <p className="toast-title"><span className="dot warn" aria-hidden="true" />{a.title}</p>
+          <p className="toast-title"><Lamp state="bad" quiet />{a.title}</p>
           {a.meta && <p className="toast-meta">{a.meta}</p>}
           {a.lines.length > 0 && <pre className="toast-lines">{a.lines.join('\n')}</pre>}
           {failed[a.appId] && <p className="toast-meta notice">Restart failed: {failed[a.appId]}</p>}
           <div className="toast-actions">
-            <button className="primary" disabled={busy === a.appId} onClick={() => restart(a.appId)}>{busy === a.appId ? 'Starting' : 'Restart'}</button>
-            <button onClick={() => onLogs(a.appId)}>Logs</button>
-            <button onClick={() => close(a.appId)}>Dismiss</button>
+            <Btn kind="pri" icon="again" disabled={busy === a.appId} onClick={() => restart(a.appId)}>{busy === a.appId ? 'Starting' : 'Restart'}</Btn>
+            <Btn onClick={() => onLogs(a.appId)}>Logs</Btn>
+            <Btn kind="q" onClick={() => close(a.appId)}>Dismiss</Btn>
           </div>
         </div>
       ))}

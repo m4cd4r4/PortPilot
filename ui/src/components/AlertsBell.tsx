@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Alert } from '../model';
+import { Btn, Lamp } from './parts';
 
 export type AlertAct = 'restart' | 'dismiss';
 interface Props { alerts: Alert[]; onAct: (a: Alert, act: AlertAct) => void; where: 'side' | 'top' }
@@ -37,9 +38,9 @@ export function AlertsBell({ alerts, onAct, where }: Props) {
           {n === 0 ? <p className="alerts-none">Nothing needs you.</p> : (
             <ul>
               {alerts.map((a, i) => (
-                <li key={`${a.kind}-${a.appId || i}`} data-alert={a.kind}><span className="dot warn" aria-hidden="true" /><span className="msg">{a.text}</span>
-                  <button onClick={() => onAct(a, 'restart')}>Restart</button>
-                  <button onClick={() => onAct(a, 'dismiss')}>Dismiss</button>
+                <li key={`${a.kind}-${a.appId || i}`} data-alert={a.kind}><Lamp state="bad" quiet /><span className="msg">{a.text}</span>
+                  <Btn onClick={() => onAct(a, 'restart')}>Restart</Btn>
+                  <Btn kind="q" onClick={() => onAct(a, 'dismiss')}>Dismiss</Btn>
                 </li>
               ))}
             </ul>

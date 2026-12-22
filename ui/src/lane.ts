@@ -73,3 +73,6 @@ export function upFor(iso: string | undefined, now = Date.now()): string {
   if (h < 24) return `${h} h${m % 60 ? ` ${m % 60} min` : ''}`;
   return `${Math.floor(h / 24)} d${h % 24 ? ` ${h % 24} h` : ''}`;
 }
+
+/** The day is in the heading above a History row, so its time drops it: "Mon 5 Oct, 09:12 - 11:40" reads "09:12 - 11:40". */
+export const clockOf = (when: string): string => when.replace(/^[^,]*, /, '');
